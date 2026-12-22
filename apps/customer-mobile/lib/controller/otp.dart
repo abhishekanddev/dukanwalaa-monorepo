@@ -5,6 +5,7 @@ import 'package:dukannwalaa/model/customer.dart';
 import 'package:dukannwalaa/routes/routes.dart';
 import 'package:dukannwalaa/services/api_service.dart';
 import 'package:dukannwalaa/services/auth_service.dart';
+import 'package:dukannwalaa/services/unified_session_service.dart';
 import 'package:dukannwalaa/utility/cache_manager.dart';
 import 'package:dukannwalaa/utility/fcm_token_util.dart';
 import 'package:dukannwalaa/utility/string_constant.dart';
@@ -98,9 +99,10 @@ class OtpController extends GetxController {
         });
 
         // Save authentication data
-        AuthService.saveToken(data['data']['token']);
+        await AuthService.saveToken(data['data']['token']);
         Customer customer = Customer.fromJson(data['data']['customer']);
         await cacheManager.writeUser(customer);
+        await UnifiedSessionService.to.syncUnifiedAccount();
 
         // Handle different user statuses
         if (customer.status == StringConstant.userBlock) {

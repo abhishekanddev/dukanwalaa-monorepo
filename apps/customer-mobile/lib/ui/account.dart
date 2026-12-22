@@ -3,6 +3,7 @@ import 'package:dukannwalaa/common/widgets/texts.dart';
 import 'package:dukannwalaa/common/widgets/utility.dart';
 import 'package:dukannwalaa/controller/account.dart';
 import 'package:dukannwalaa/routes/routes.dart';
+import 'package:dukannwalaa/services/unified_session_service.dart';
 import 'package:dukannwalaa/utility/alert_box.dart';
 import 'package:dukannwalaa/utility/custom_image_widgets.dart';
 import 'package:dukannwalaa/utility/url_launcher.dart';
@@ -37,6 +38,72 @@ class Account extends GetView<AccountController> {
                       textSize: 14.sp, textColor: MyColor.grey5C),
                   mediumDynamic(controller.user.email ?? '',
                       textSize: 14.sp, textColor: MyColor.grey5C),
+                  SizedBox(height: 2.h),
+                  Obx(() {
+                    final session = UnifiedSessionService.to;
+                    final hasStore = session.hasStore.value;
+                    final storeName =
+                        session.linkedVendor.value?.businessName ?? '';
+                    return Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF0F172A), Color(0xFF065F46)],
+                        ),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.storefront_rounded,
+                              color: Colors.white, size: 28),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  hasStore
+                                      ? 'Seller Studio • $storeName'
+                                      : 'Become a Seller',
+                                  style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 14),
+                                ),
+                                Text(
+                                  hasStore
+                                      ? 'Manage orders, stock & store status'
+                                      : 'Open your shop inside Dukanwalaa',
+                                  style: TextStyle(
+                                      color: Colors.white.withOpacity(0.8),
+                                      fontSize: 11.5),
+                                ),
+                              ],
+                            ),
+                          ),
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: const Color(0xFF065F46),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
+                            ),
+                            onPressed: () async {
+                              if (hasStore) {
+                                final ok = await session.switchToSellerMode();
+                                if (ok) {
+                                  Get.offAllNamed(Routes.dashboard);
+                                }
+                              } else {
+                                Get.back();
+                              }
+                            },
+                            child: Text(hasStore ? 'Open' : 'Start'),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
                   SizedBox(
                     height: 3.h,
                   ),

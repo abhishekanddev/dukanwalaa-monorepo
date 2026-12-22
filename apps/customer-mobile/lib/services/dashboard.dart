@@ -4,6 +4,7 @@ import 'package:dukannwalaa/model/banner.dart';
 import 'package:dukannwalaa/model/categories.dart';
 import 'package:dukannwalaa/model/dashboard_items.dart';
 import 'package:dukannwalaa/services/api_service.dart';
+import 'package:dukannwalaa/services/unified_session_service.dart';
 import 'package:dukannwalaa/utility/cache_manager.dart';
 import 'package:dukannwalaa/utility/utility.dart';
 // ignore: depend_on_referenced_packages
@@ -32,6 +33,19 @@ class DashboardService {
     Categories categories = Categories();
     try {
       String? vendorId = UserConstant.currentVendor.id;
+      if (vendorId == null || vendorId.isEmpty) return categories;
+      if (!UnifiedSessionService.to.isLoggedIn) {
+        final sf = await UnifiedSessionService.to.fetchPublicStorefront(vendorId);
+        if (sf != null && sf['categories'] is List) {
+          final list = (sf['categories'] as List)
+              .map((e) => Category.fromJson(Map<String, dynamic>.from(e)))
+              .where((e) => e.isActive != false)
+              .toList();
+          categories.categories = list;
+          await _cacheManager.writeCategories(categories);
+          return categories;
+        }
+      }
       var res =
           await ApiService.instance.getRequest(endpoint: 'category/$vendorId');
       if (res == null || res['data'] == null) {
@@ -136,6 +150,17 @@ class DashboardService {
     List<DashboardProduct> dashboardProducts = <DashboardProduct>[];
     try {
       String? vendorId = UserConstant.currentVendor.id;
+      if (vendorId == null || vendorId.isEmpty) return dashboardProducts;
+      if (!UnifiedSessionService.to.isLoggedIn) {
+        final sf = await UnifiedSessionService.to.fetchPublicStorefront(vendorId);
+        if (sf != null && sf['dashboards'] is List) {
+          dashboardProducts = (sf['dashboards'] as List)
+              .map((e) => DashboardProduct.fromJson(Map<String, dynamic>.from(e)))
+              .toList();
+          await _cacheManager.writeDashboardProducts(dashboardProducts);
+          return dashboardProducts;
+        }
+      }
       var res =
           await ApiService.instance.getRequest(endpoint: 'dashboard/$vendorId');
       List<dynamic> jsonList = res['data'];
@@ -160,6 +185,15 @@ class DashboardService {
     List<Banner> banners = <Banner>[];
     try {
       String? vendorId = UserConstant.currentVendor.id;
+      if (vendorId == null || vendorId.isEmpty) return banners;
+      if (!UnifiedSessionService.to.isLoggedIn) {
+        final sf = await UnifiedSessionService.to.fetchPublicStorefront(vendorId);
+        if (sf != null && sf['banners'] is List) {
+          return (sf['banners'] as List)
+              .map((e) => Banner.fromJson(Map<String, dynamic>.from(e)))
+              .toList();
+        }
+      }
       var res = await ApiService.instance
           .getRequest(endpoint: 'banner/$vendorId', forceRefresh: forceRefresh);
       List<dynamic> jsonList = res['data'];

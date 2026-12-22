@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:dukannwalaa/common/constant/color.dart';
 import 'package:dukannwalaa/controller/login.dart';
+import 'package:dukannwalaa/routes/routes.dart';
 import 'package:dukannwalaa/utility/custom_image_widgets.dart';
 import 'package:dukannwalaa/utility/rich_text.dart';
 import 'package:dukannwalaa/utility/strings.dart';
@@ -149,6 +150,19 @@ class Login extends GetView<LoginController> {
                             ),
                         ],
                       )),
+                  SizedBox(height: 1.5.h),
+                  TextButton.icon(
+                    onPressed: () => Get.offAllNamed(Routes.dashboard),
+                    icon: const Icon(Icons.storefront_outlined,
+                        color: Color(0xFF065F46)),
+                    label: const Text(
+                      'Browse Kachhauna Stores as Guest →',
+                      style: TextStyle(
+                        color: Color(0xFF065F46),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
                   const Spacer(flex: 3),
                 ],
               ),

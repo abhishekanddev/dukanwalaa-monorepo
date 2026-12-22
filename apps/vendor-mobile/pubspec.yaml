@@ -56,6 +56,7 @@ dev_dependencies:
     sdk: flutter
   build_runner: ^2.1.2
   flutter_lints: ^4.0.0
+  envied_generator: ^0.5.4+1
 
 
 flutter:
@@ -65,7 +66,9 @@ flutter:
 
   assets:
     - assets/svg/
-    - assets/svg/logo/
+    - assets/svg/logo/app_logo_only.svg
+    - assets/svg/logo/app_logo_o_green.svg
+    - assets/svg/logo/dw_logo_yellow.svg
     - assets/.env
     - assets/png/
     - assets/png/logo/

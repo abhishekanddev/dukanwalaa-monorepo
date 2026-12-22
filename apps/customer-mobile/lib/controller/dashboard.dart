@@ -17,6 +17,7 @@ import 'package:dukannwalaa/services/app_links_service.dart';
 import 'package:dukannwalaa/services/cart.dart';
 import 'package:dukannwalaa/services/dashboard.dart';
 import 'package:dukannwalaa/services/product.dart';
+import 'package:dukannwalaa/services/unified_session_service.dart';
 import 'package:dukannwalaa/services/vendor.dart';
 import 'package:dukannwalaa/ui/select_address.dart';
 import 'package:dukannwalaa/utility/cache_manager.dart';
@@ -155,22 +156,23 @@ class DashboardController extends GetxController {
     }
   }
 
-  //New Flow
   Future<void> loadCustomerData() async {
     try {
+      await UnifiedSessionService.to.syncUnifiedAccount();
       if (UserConstant.customer.addressList?.isNotEmpty ?? false) {
-        // Check if address has latitude and longitude
         if (UserConstant.customer.addressList![0].latitude == null ||
             UserConstant.customer.addressList![0].longitude == null) {
-          openSelectAddressBottomSheet();
+          await loadVendors(lat: 27.1667, lng: 80.3500);
         } else {
-          //here we will load all vendors for current latitude and longitude
-          await loadVendors();
+          await loadVendors(
+            lat: UserConstant.customer.addressList![0].latitude!,
+            lng: UserConstant.customer.addressList![0].longitude!,
+          );
           await loadAd();
           update();
         }
       } else {
-        openSelectAddressBottomSheet();
+        await loadVendors(lat: 27.1667, lng: 80.3500);
       }
     } catch (e) {
       kPrint('Error in loadCustomerData: $e');
@@ -197,12 +199,25 @@ class DashboardController extends GetxController {
     );
   }
 
-  Future<void> loadVendors() async {
+  Future<void> loadVendors({double lat = 27.1667, double lng = 80.3500}) async {
     isLoading = true;
     update();
-    vendors.value = await VendorService().loadNearbyVendors(
-        UserConstant.customer.addressList![0].latitude!,
-        UserConstant.customer.addressList![0].longitude!);
+    final hasAddr = UserConstant.customer.addressList?.isNotEmpty ?? false;
+    final queryLat = hasAddr && UserConstant.customer.addressList![0].latitude != null
+        ? UserConstant.customer.addressList![0].latitude!
+        : lat;
+    final queryLng = hasAddr && UserConstant.customer.addressList![0].longitude != null
+        ? UserConstant.customer.addressList![0].longitude!
+        : lng;
+
+    var loaded = await UnifiedSessionService.to.fetchPublicNearbyStores(
+      lat: queryLat,
+      lng: queryLng,
+    );
+    if (loaded.isEmpty && UnifiedSessionService.to.isLoggedIn) {
+      loaded = await VendorService().loadNearbyVendors(queryLat, queryLng);
+    }
+    vendors.value = loaded;
     if (vendors.isNotEmpty) {
       UserConstant.localVendors = vendors;
       if (UserConstant.currentVendor.id?.isNotEmpty ?? false) {
@@ -213,6 +228,7 @@ class DashboardController extends GetxController {
           return;
         } catch (e) {
           await changeVendor(vendors[0]);
+          return;
         }
       }
       await changeVendor(vendors[0]);
@@ -228,8 +244,10 @@ class DashboardController extends GetxController {
     vendors.refresh();
     CacheManager().writeVendor(vendor);
     await loadData();
-    vendorScrollController.animateTo(0,
-        duration: const Duration(milliseconds: 500), curve: Curves.easeIn);
+    if (vendorScrollController.hasClients) {
+      vendorScrollController.animateTo(0,
+          duration: const Duration(milliseconds: 500), curve: Curves.easeIn);
+    }
   }
 
   loadData({forceRefresh = false}) async {

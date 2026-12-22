@@ -6,6 +6,7 @@ import 'package:dukannwalaa/env/env.dart';
 import 'package:dukannwalaa/model/customer.dart';
 import 'package:dukannwalaa/model/vendor.dart';
 import 'package:dukannwalaa/repository/cart_repository.dart';
+import 'package:dukannwalaa/services/unified_session_service.dart';
 import 'package:dukannwalaa/ui/login.dart';
 import 'package:dukannwalaa/utility/alert_box.dart';
 import 'package:dukannwalaa/utility/cache_manager.dart';
@@ -15,7 +16,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 // ignore: depend_on_referenced_packages
 import 'package:http/http.dart' as http;
 import 'package:responsive_sizer/responsive_sizer.dart';
@@ -57,6 +57,7 @@ logout() async {
   CacheManager().writeString(key: CacheManager.authToken, value: null);
   UserConstant.customer = Customer();
   UserConstant.currentVendor = Vendor();
+  await UnifiedSessionService.to.clearSellerSession();
 
   await CartRepository().deleteAllCartEntries();
   Future.delayed(const Duration(milliseconds: 300), () {

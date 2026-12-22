@@ -2,6 +2,7 @@ import 'package:dukannwalaa/common/constant/customer.dart';
 import 'package:dukannwalaa/model/paging_response.dart';
 import 'package:dukannwalaa/model/product.dart';
 import 'package:dukannwalaa/services/api_service.dart';
+import 'package:dukannwalaa/services/unified_session_service.dart';
 
 class ProductService {
   static Future<PagingData> searchProducts({
@@ -11,13 +12,61 @@ class ProductService {
     String? categoryIds,
   }) async {
     try {
+      final vendorId = UserConstant.currentVendor.id;
+      if (vendorId == null || vendorId.isEmpty) {
+        return _createEmptyPagingData();
+      }
+      if (!UnifiedSessionService.to.isLoggedIn) {
+        final sf = await UnifiedSessionService.to.fetchPublicStorefront(vendorId);
+        if (sf != null && sf['products'] is List) {
+          var all = (sf['products'] as List)
+              .map((e) => Product.fromJson(Map<String, dynamic>.from(e)))
+              .toList();
+          if (searchText != null && searchText.trim().isNotEmpty) {
+            final q = searchText.trim().toLowerCase();
+            all = all
+                .where((p) => (p.name ?? '').toLowerCase().contains(q))
+                .toList();
+          }
+          if (categoryIds != null && categoryIds.trim().isNotEmpty) {
+            all = all
+                .where((p) => (p.categoryIds ?? []).contains(categoryIds.trim()))
+                .toList();
+          }
+          final pSize = pageSize ?? 10;
+          final pNum = page ?? 1;
+          final start = (pNum - 1) * pSize;
+          final slice = start >= all.length
+              ? <Product>[]
+              : all.sublist(start, (start + pSize).clamp(0, all.length));
+          return PagingData(
+            filters: Filters(
+              categoryIds: categoryIds ?? '',
+              isActive: true,
+              maxPrice: 0,
+              minPrice: 0,
+              search: searchText ?? '',
+            ),
+            metadata: Metadata(
+              currentPage: pNum,
+              hasNextPage: (start + pSize) < all.length,
+              hasPrevPage: pNum > 1,
+              itemsPerPage: pSize,
+              totalItems: all.length,
+              totalPages: (all.length / pSize).ceil(),
+            ),
+            data: slice,
+          );
+        }
+      }
       final res = await ApiService.instance.getRequest(
         endpoint: 'product/list',
         queryParams: {
           'categoryIds': categoryIds,
-          'vendorId': UserConstant.currentVendor.id,
+          'vendorId': vendorId,
           'search': searchText,
           'page': page,
+          'limit': pageSize,
           'pageSize': pageSize,
         },
       );

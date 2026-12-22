@@ -4,6 +4,7 @@ import 'package:dukannwalaa/model/customer.dart';
 import 'package:dukannwalaa/routes/routes.dart';
 import 'package:dukannwalaa/services/api_service.dart';
 import 'package:dukannwalaa/services/auth_service.dart';
+import 'package:dukannwalaa/services/unified_session_service.dart';
 import 'package:dukannwalaa/utility/cache_manager.dart';
 import 'package:dukannwalaa/utility/conection_listener.dart';
 import 'package:dukannwalaa/utility/fcm_token_util.dart';
@@ -262,8 +263,9 @@ class LoginController extends GetxController {
       }
 
       // Save token and user info
-      AuthService.saveToken(token);
+      await AuthService.saveToken(token);
       await CacheManager().writeUser(Customer.fromJson(customer));
+      await UnifiedSessionService.to.syncUnifiedAccount();
 
       // Navigate to dashboard
       Get.offAllNamed(Routes.dashboard);
@@ -318,8 +320,9 @@ class LoginController extends GetxController {
       }
 
       // Save token and user info
-      AuthService.saveToken(token);
+      await AuthService.saveToken(token);
       await CacheManager().writeUser(Customer.fromJson(customer));
+      await UnifiedSessionService.to.syncUnifiedAccount();
 
       // Return success
       return {

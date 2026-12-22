@@ -83,7 +83,21 @@ flutter:
 
   # To add assets to your application, add an assets section, like this:
   assets:
-    - assets/svg/
+    - assets/svg/ic_avtar.svg
+    - assets/svg/ic_delete.svg
+    - assets/svg/ic_document.svg
+    - assets/svg/ic_empty_location.svg
+    - assets/svg/ic_exit.svg
+    - assets/svg/ic_place_holder.svg
+    - assets/svg/ic_privacy_policy.svg
+    - assets/svg/ic_safety.svg
+    - assets/svg/ic_share.svg
+    - assets/svg/ic_user_1.svg
+    - assets/svg/ic_user_2.svg
+    - assets/svg/il_empty_box.svg
+    - assets/svg/il_shopping_bag.svg
+    - assets/svg/il_shopping_person.svg
+    - assets/svg/il_surprise.svg
     - assets/svg/logo/
     - assets/png/
     - assets/png/logo/
