@@ -34,6 +34,11 @@ func firstDatabaseURL() string {
 		"POSTGRES_URL_NON_POOLING",
 		"DATABASE_URL_UNPOOLED",
 		"POSTGRES_PRISMA_URL",
+		"NEON_DATABASE_URL",
+		"NEON_POSTGRES_URL",
+		"NEON_POSTGRES_URL_NON_POOLING",
+		"NEON_DATABASE_URL_UNPOOLED",
+		"NEON_POSTGRES_PRISMA_URL",
 	} {
 		if v := os.Getenv(key); v != "" {
 			return v
