@@ -21,9 +21,13 @@ var (
 // InitMongoDB initializes the MongoDB client with bounded connection timeouts for serverless cold starts.
 func InitMongoDB() *mongo.Client {
 	once.Do(func() {
-		mongoURI := os.Getenv("MONGO_URI")
+		// Prefer Vercel Marketplace's MONGODB_URI over legacy MONGO_URI.
+		mongoURI := os.Getenv("MONGODB_URI")
 		if mongoURI == "" {
-			logger.LogError("MONGO_URI environment variable is not set", nil)
+			mongoURI = os.Getenv("MONGO_URI")
+		}
+		if mongoURI == "" {
+			logger.LogError("Neither MONGODB_URI nor MONGO_URI environment variable is set", nil)
 			return
 		}
 
