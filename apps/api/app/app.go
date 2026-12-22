@@ -39,9 +39,9 @@ func Initialize() {
 		initializers.InitFirebase()
 		initializers.InitMongoDB()
 
-		awsAccessKey := os.Getenv("AWS_ACCESS_KEY")
-		awsSecretKey := os.Getenv("AWS_SECRET_KEY")
-		awsRegion := os.Getenv("AWS_REGION")
+		awsAccessKey := firstNonEmptyEnv("S3_ACCESS_KEY", "AWS_ACCESS_KEY")
+		awsSecretKey := firstNonEmptyEnv("S3_SECRET_KEY", "AWS_SECRET_KEY")
+		awsRegion := firstNonEmptyEnv("S3_REGION", "AWS_REGION")
 		if awsAccessKey != "" && awsSecretKey != "" && awsRegion != "" {
 			if err := utils.InitAWS(awsAccessKey, awsSecretKey, awsRegion); err != nil {
 				logger.LogError("Error initializing AWS", err)
@@ -52,6 +52,15 @@ func Initialize() {
 
 		logger.LogInfo("Initialization complete", nil)
 	})
+}
+
+func firstNonEmptyEnv(keys ...string) string {
+	for _, k := range keys {
+		if v := os.Getenv(k); v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 // NewFiberApp returns a singleton configured Fiber application shared by both local server and Vercel handler.

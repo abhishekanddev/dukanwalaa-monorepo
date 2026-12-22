@@ -35,10 +35,16 @@ func DetailedHealthCheck(c *fiber.Ctx) error {
 	mongoError := ""
 
 	// Ping MongoDB
-	err := initializers.InitMongoDB().Database("dw-database").RunCommand(ctx, bson.D{{Key: "ping", Value: 1}}).Err()
-	if err != nil {
+	mongoClient := initializers.InitMongoDB()
+	if mongoClient == nil {
 		mongoStatus = "unhealthy"
-		mongoError = err.Error()
+		mongoError = "MongoDB client not initialized (check MONGO_URI / network connectivity)"
+	} else {
+		err := mongoClient.Database("dw-database").RunCommand(ctx, bson.D{{Key: "ping", Value: 1}}).Err()
+		if err != nil {
+			mongoStatus = "unhealthy"
+			mongoError = err.Error()
+		}
 	}
 
 	services["mongodb"] = fiber.Map{
