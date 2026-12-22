@@ -3,100 +3,81 @@ package controller
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 
+	"github.com/dukannwalaa/customer-api/db"
 	"github.com/dukannwalaa/customer-api/initializers"
 	"github.com/dukannwalaa/customer-api/logger"
 	"github.com/dukannwalaa/customer-api/models"
 	"github.com/dukannwalaa/customer-api/service"
 	"github.com/dukannwalaa/customer-api/utils"
 	"github.com/gofiber/fiber/v2"
+	"github.com/jackc/pgx/v5"
 	"github.com/jung-kurt/gofpdf"
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/bson/primitive"
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
-// UpdateCustomerOrderInfo updates the order count and last order date in the Customer model
+// UpdateCustomerOrderInfo increments order_count and updates last_order_date on customer
 func UpdateCustomerOrderInfo(customerID string, c *fiber.Ctx) error {
-	currentTime := time.Now().UnixMilli()
-
-	// Prepare the update for the customer document
-	update := bson.M{
-		"$inc": bson.M{"orderCount": 1},              // Increment order count by 1
-		"$set": bson.M{"lastOrderDate": currentTime}, // Set last order date to the current time
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, "Error updating customer info", nil, fiber.StatusInternalServerError)
 	}
 
-	// Find the customer and update the fields
-	_, err := initializers.CustomerData().UpdateOne(
-		c.Context(),
-		bson.M{"_id": customerID}, // Filter by customer ID
-		update,                    // Update fields
+	_, err := pool.Exec(c.Context(),
+		`UPDATE customers SET order_count = order_count + 1, last_order_date = $1 WHERE id = $2`,
+		time.Now().UnixMilli(), customerID,
 	)
-
 	if err != nil {
 		logger.LogError("Error updating customer order info", err)
 		return utils.SendResponse(c, false, "Error updating customer info", nil, fiber.StatusInternalServerError)
 	}
-
 	return nil
 }
 
 // CreateOrder handles the creation of a new order
 func CreateOrder(c *fiber.Ctx) error {
-	// Get the customer ID from the token (or from params)
 	creatorId, err := utils.GetUserIdFromToken(c)
 	if err != nil {
 		logger.LogError("Customer ID not found", err)
 	}
 
 	var order models.Order
-
 	if err := c.BodyParser(&order); err != nil {
-		logger.LogError("Invalid input format", err)
 		return utils.SendResponse(c, false, "Invalid input format", nil, fiber.StatusBadRequest)
 	}
 
-	// Vendor validation
-	vendorId := order.VendorID
-	vendor, _ := getVendorByID(vendorId)
+	vendor, _ := getVendorByID(order.VendorID)
 	if vendor.Status != "ACTIVE" {
 		return utils.SendResponse(c, false, fmt.Sprintf("Order cannot be placed as '%s' is currently inactive.", vendor.BusinessName), nil, fiber.StatusBadRequest)
 	}
 
 	currentTime := time.Now().UnixMilli()
+	order.ID = initializers.NewID()
 	order.CreatedAt = currentTime
 	order.UpdatedAt = currentTime
 
-	// Calculate SubTotal from products
 	var subTotal float64
 	for _, p := range order.Products {
 		subTotal += p.DiscountPrice * float64(p.Quantity)
 	}
 	order.SubTotal = subTotal
 
-	// Validate Coupon (if any)
 	var discountAmount float64
 	if order.Coupon.ID != "" {
-		var err error
 		order.Coupon, err = service.GetCouponByIDAndVendorID(order.Coupon.ID, order.VendorID)
 		if err != nil {
-			logger.LogError("Error fetching coupon", err)
 			return utils.SendResponse(c, false, "Invalid coupon applied", nil, fiber.StatusBadRequest)
 		}
 
-		// Check if coupon is valid
-		couponValidation := validateCoupon(c, order.Coupon, order.CustomerID, subTotal)
-		if couponValidation != nil {
-			logger.LogInfo(couponValidation.Error())
+		if couponValidation := validateCoupon(c, order.Coupon, order.CustomerID, subTotal); couponValidation != nil {
 			return utils.SendResponse(c, false, couponValidation.Error(), nil, fiber.StatusBadRequest)
 		}
 
-		// Apply coupon logic based on type
 		switch order.Coupon.DiscountType {
 		case "percentage":
 			calculatedDiscount := (subTotal * order.Coupon.DiscountValue) / 100
@@ -105,68 +86,60 @@ func CreateOrder(c *fiber.Ctx) error {
 			} else {
 				discountAmount = calculatedDiscount
 			}
-
 		case "fixed":
 			discountAmount = order.Coupon.DiscountValue
-
 		case "free_product":
-			// No discount on total amount — just flag the free product in order notes or product list
 			freeProductNote := fmt.Sprintf("Free Product Applied: %s", order.Coupon.RewardProductName)
 			order.Notes += "\n" + freeProductNote
-			discountAmount = 0 // no reduction in subTotal or totalAmount
-
+			discountAmount = 0
 		default:
-			logger.LogError("Unknown coupon type", nil)
 			return utils.SendResponse(c, false, "Invalid coupon type", nil, fiber.StatusBadRequest)
 		}
-
 		order.Coupon.DiscountAmount = discountAmount
-
-		logger.LogInfo("Coupon applied successfully", map[string]interface{}{
-			"coupon123": order.Coupon,
-			"discount":  discountAmount,
-			"total":     order.TotalAmount,
-			"subTotal":  subTotal,
-		})
 	}
 
 	order.TotalAmount = (order.SubTotal - discountAmount) + order.DeliveryCharge
 
-	// Insert order
-	result, err := initializers.OrderCollection().InsertOne(c.Context(), order)
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, "Error creating order", nil, fiber.StatusBadRequest)
+	}
+
+	_, err = pool.Exec(c.Context(),
+		`INSERT INTO orders (
+			id, customer_id, vendor_id, coupon, products, sub_total, delivery_charge, discount, total_amount,
+			payment_mode, razorpay_order_id, created_at, order_status, address, name, mobile, expected_delivery_date,
+			delivery_date, notes, updated_at, platform_fee, reason, latitude, longitude, order_history,
+			payment_status, payment_id, payment_status_message
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)`,
+		order.ID, order.CustomerID, order.VendorID,
+		db.MarshalJSON(order.Coupon, "{}"), db.MarshalJSON(order.Products, "[]"),
+		order.SubTotal, order.DeliveryCharge, order.Discount, order.TotalAmount,
+		order.PaymentMode, order.RazorpayOrderID, order.CreatedAt, order.OrderStatus, order.Address, order.Name, order.Mobile,
+		order.ExpectedDeliveryDate, order.DeliveryDate, order.Notes, order.UpdatedAt, order.PlatformFee, order.Reason,
+		order.Latitude, order.Longitude, db.MarshalJSON(order.OrderHistory, "[]"),
+		order.PaymentStatus, order.PaymentID, order.PaymentStatusMessage,
+	)
 	if err != nil {
 		logger.LogError("Error creating order", err)
 		return utils.SendResponse(c, false, "Error creating order", nil, fiber.StatusBadRequest)
 	}
 
-	// Get the inserted order's ObjectID and update the order's ID field
-	if objectID, ok := result.InsertedID.(primitive.ObjectID); ok {
-		order.ID = objectID.Hex()
-	}
-
-	// Update customer order info
 	if err := UpdateCustomerOrderInfo(order.CustomerID, c); err != nil {
 		return err
 	}
 
-	// Notify Vendor
 	notifyVendorOnOrder(order, utils.OrderCreatedTitle, utils.OrderCreatedBody(order.Name, strconv.FormatFloat(order.TotalAmount, 'f', -1, 64)))
-
-	// Notify Admin
 	notifyAdminOnOrder(order, utils.OrderCreatedTitle, utils.OrderCreatedBody(order.Name, strconv.FormatFloat(order.TotalAmount, 'f', -1, 64)))
 
-	// Maintain order history
-	err = CreateOrderHistory(c.Context(), order, creatorId)
-	if err != nil {
+	if err := CreateOrderHistory(c.Context(), order, creatorId); err != nil {
 		logger.LogError("Error creating order history", err)
 	}
 
-	// Track coupon usage
 	if order.Coupon.ID != "" {
-		service.AddCouponUsage(c.Context(), order.Coupon.ID, order.CustomerID)
+		_ = service.AddCouponUsage(c.Context(), order.Coupon.ID, order.CustomerID)
 	}
 
-	logger.LogInfo("Order created successfully", map[string]interface{}{"order": order})
 	return utils.SendResponse(c, true, "Order created successfully", order, fiber.StatusCreated)
 }
 
@@ -174,211 +147,168 @@ func CreateOrder(c *fiber.Ctx) error {
 func GetOrderDetail(c *fiber.Ctx) error {
 	orderId := c.Params("orderId")
 	if orderId == "" {
-		logger.LogError("Order ID not found", nil)
 		return utils.SendResponse(c, false, "Order ID is required", nil, fiber.StatusBadRequest)
 	}
 
-	var order models.Order
-	objId, _ := primitive.ObjectIDFromHex(orderId)
-	filter := bson.M{"_id": objId}
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, "Error fetching order", nil, fiber.StatusInternalServerError)
+	}
 
-	err := initializers.OrderCollection().FindOne(c.Context(), filter).Decode(&order)
-	if err == mongo.ErrNoDocuments {
-		logger.LogError("Order not found", nil)
+	order, err := db.ScanOrder(pool.QueryRow(c.Context(), `SELECT `+db.OrderColumns+` FROM orders WHERE id = $1`, orderId))
+	if errors.Is(err, pgx.ErrNoRows) {
 		return utils.SendResponse(c, false, "Order not found", nil, fiber.StatusNotFound)
-	} else if err != nil {
+	}
+	if err != nil {
 		logger.LogError("Error fetching order", err)
 		return utils.SendResponse(c, false, "Error fetching order", nil, fiber.StatusInternalServerError)
 	}
 
-	logger.LogInfo("Order details fetched successfully", map[string]interface{}{"order": order})
 	return utils.SendResponse(c, true, "Order details fetched successfully", order, fiber.StatusOK)
+}
+
+var validOrderTransitions = map[string][]string{
+	"AWAITING_CONFIRMATION": {"IN_PROGRESS", "REJECTED"},
+	"IN_PROGRESS":           {"OUT_FOR_DELIVERY", "CANCELLED", "COMPLETED"},
+	"OUT_FOR_DELIVERY":      {"COMPLETED"},
+	"COMPLETED":             {},
+	"CANCELLED":             {},
+	"REJECTED":              {},
+}
+
+func isTransitionAllowed(currentStatus, nextStatus string) (bool, bool) {
+	allowed, exists := validOrderTransitions[currentStatus]
+	if !exists {
+		return false, false
+	}
+	for _, s := range allowed {
+		if s == nextStatus {
+			return true, true
+		}
+	}
+	return true, false
+}
+
+func orderShortID(id string) string {
+	if len(id) >= 8 {
+		return id[:8]
+	}
+	return id
 }
 
 // UpdateOrderStatusByVendor updates the status of an order
 func UpdateOrderStatusByVendor(c *fiber.Ctx) error {
-	// Get the vendor ID from the token (or from params)
 	vendorId, err := utils.GetUserIdFromToken(c)
 	if err != nil {
-		logger.LogError("Vendor ID not found", err)
 		return utils.SendResponse(c, false, "Unable to find vendor ID", nil, fiber.StatusBadRequest)
 	}
 
-	// Parse the request body to get the new status
 	var updateData struct {
 		OrderID string `json:"orderId"`
 		Status  string `json:"orderStatus"`
 		Reason  string `json:"reason,omitempty"`
 	}
 	if err := c.BodyParser(&updateData); err != nil {
-		logger.LogError("Invalid input format", err)
 		return utils.SendResponse(c, false, "Invalid input format", nil, fiber.StatusBadRequest)
 	}
 
-	// Define valid status transitions
-	validTransitions := map[string][]string{
-		"AWAITING_CONFIRMATION": {"IN_PROGRESS", "REJECTED"},
-		"IN_PROGRESS":           {"OUT_FOR_DELIVERY", "CANCELLED", "COMPLETED"},
-		"OUT_FOR_DELIVERY":      {"COMPLETED"},
-		"COMPLETED":             {},
-		"CANCELLED":             {},
-		"REJECTED":              {},
-	}
-
-	// Check if the order belongs to the vendor
-	obj, _ := primitive.ObjectIDFromHex(updateData.OrderID)
-	filter := bson.M{
-		"_id":      obj,
-		"vendorId": vendorId,
-	}
-	var order models.Order
-	err = initializers.OrderCollection().FindOne(c.Context(), filter).Decode(&order)
-	if err == mongo.ErrNoDocuments {
-		logger.LogError("Order not found", err)
-		return utils.SendResponse(c, false, "Order not found or not authorized", nil, fiber.StatusNotFound)
-	} else if err != nil {
-		logger.LogError("Error fetching order", err)
+	pool := initializers.GetDB()
+	if pool == nil {
 		return utils.SendResponse(c, false, "Error fetching order", nil, fiber.StatusInternalServerError)
 	}
 
-	// Check if current status has valid transitions
-	allowedTransitions, exists := validTransitions[order.OrderStatus]
+	order, err := db.ScanOrder(pool.QueryRow(c.Context(), `SELECT `+db.OrderColumns+` FROM orders WHERE id = $1 AND vendor_id = $2`, updateData.OrderID, vendorId))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return utils.SendResponse(c, false, "Order not found or not authorized", nil, fiber.StatusNotFound)
+	}
+	if err != nil {
+		return utils.SendResponse(c, false, "Error fetching order", nil, fiber.StatusInternalServerError)
+	}
+
+	exists, valid := isTransitionAllowed(order.OrderStatus, updateData.Status)
 	if !exists {
-		logger.LogError("Invalid current status", nil)
 		return utils.SendResponse(c, false, "Invalid current order status", nil, fiber.StatusBadRequest)
 	}
-
-	// Check if requested transition is valid
-	isValidTransition := false
-	for _, validStatus := range allowedTransitions {
-		if updateData.Status == validStatus {
-			isValidTransition = true
-			break
-		}
-	}
-
-	if !isValidTransition {
-		logger.LogError("Invalid status transition", nil)
+	if !valid {
 		return utils.SendResponse(c, false, fmt.Sprintf("Cannot transition from %s to %s", order.OrderStatus, updateData.Status), nil, fiber.StatusBadRequest)
 	}
-
-	// If transitioning to REJECTED, reason is required
 	if updateData.Status == "REJECTED" && updateData.Reason == "" {
-		logger.LogError("Reason required for rejection", nil)
 		return utils.SendResponse(c, false, "Reason is required when rejecting an order", nil, fiber.StatusBadRequest)
 	}
 
-	// Update the order status and reason if provided
-	update := bson.M{
-		"$set": bson.M{
-			"orderStatus": updateData.Status,
-			"reason":      updateData.Reason,
-			"updatedAt":   time.Now().UnixMilli(),
-		},
-	}
-	_, err = initializers.OrderCollection().UpdateOne(c.Context(), filter, update)
-	if err != nil {
-		logger.LogError("Error updating order status", err)
+	if _, err := pool.Exec(c.Context(),
+		`UPDATE orders SET order_status = $1, reason = $2, updated_at = $3 WHERE id = $4 AND vendor_id = $5`,
+		updateData.Status, updateData.Reason, time.Now().UnixMilli(), updateData.OrderID, vendorId,
+	); err != nil {
 		return utils.SendResponse(c, false, "Error updating order status", nil, fiber.StatusInternalServerError)
 	}
 
-	//Notify Customer
+	order.OrderStatus = updateData.Status
 	vendor, _ := utils.GetVendorByID(vendorId)
-	var title string = ""
-	var body string = ""
+	var title, body string
+	shortID := orderShortID(order.ID)
+	amt := strconv.FormatFloat(order.TotalAmount, 'f', -1, 64)
+
 	switch updateData.Status {
 	case "REJECTED":
 		title = utils.OrderRejectedTitle
-		body = utils.OrderRejectedBody(order.Name, order.ID[:8], strconv.FormatFloat(order.TotalAmount, 'f', -1, 64), vendor.BusinessName)
+		body = utils.OrderRejectedBody(order.Name, shortID, amt, vendor.BusinessName)
 	case "IN_PROGRESS":
-		//Update Balance Amount
-		err := utils.AddCommission(order, vendor)
-		if err != nil {
-			logger.LogError("Error updating vendor balance", err)
+		if err := utils.AddCommission(order, vendor); err != nil {
 			return utils.SendResponse(c, false, "Error updating vendor balance", nil, fiber.StatusInternalServerError)
-
 		}
 		title = utils.OrderAcceptedTitle
-		body = utils.OrderAcceptedBody(order.Name, order.ID[:8], strconv.FormatFloat(order.TotalAmount, 'f', -1, 64), vendor.BusinessName)
+		body = utils.OrderAcceptedBody(order.Name, shortID, amt, vendor.BusinessName)
 	case "OUT_FOR_DELIVERY":
 		title = utils.OrderOutForDeliveryTitle
-		body = utils.OrderOutForDeliveryBody(order.Name, order.ID[:8], strconv.FormatFloat(order.TotalAmount, 'f', -1, 64), vendor.BusinessName)
+		body = utils.OrderOutForDeliveryBody(order.Name, shortID, amt, vendor.BusinessName)
 	case "COMPLETED":
 		title = utils.OrderCompletedTitle
-		body = utils.OrderCompletedBody(order.Name, order.ID[:8], strconv.FormatFloat(order.TotalAmount, 'f', -1, 64), vendor.BusinessName)
+		body = utils.OrderCompletedBody(order.Name, shortID, amt, vendor.BusinessName)
 	case "CANCELLED":
 		title = utils.OrderCancelledTitle
-		body = utils.OrderCancelledByVendorBody(order.Name, order.ID[:8], strconv.FormatFloat(order.TotalAmount, 'f', -1, 64), vendor.BusinessName)
+		body = utils.OrderCancelledByVendorBody(order.Name, shortID, amt, vendor.BusinessName)
 	}
 	notifyCustomerOnOrder(order, title, body)
-	// Notify Admin
 	notifyAdminOnOrder(order, title, body)
 
-	// Maintain order history
-	err = CreateOrderHistory(c.Context(), order, vendorId)
-	if err != nil {
-		logger.LogError("Error creating order history", err)
-	}
-
-	logger.LogInfo("Order status updated successfully", map[string]interface{}{"orderId": updateData.OrderID, "status": updateData.Status})
+	_ = CreateOrderHistory(c.Context(), order, vendorId)
 	return utils.SendResponse(c, true, "Order status updated successfully", nil, fiber.StatusOK)
 }
 
-// UpdateOrderStatusByVendor updates the status of an order
+// UpdateOrderStatusByCustomer allows a customer to cancel an order
 func UpdateOrderStatusByCustomer(c *fiber.Ctx) error {
-
-	// Parse the request body to get the new status
 	var updateData struct {
 		OrderID  string `json:"orderId"`
 		Status   string `json:"orderStatus"`
 		VendorId string `json:"vendorId"`
 		Reason   string `json:"reason"`
 	}
-
 	if err := c.BodyParser(&updateData); err != nil {
-		logger.LogError("Invalid input format", err)
 		return utils.SendResponse(c, false, "Invalid input format", nil, fiber.StatusBadRequest)
 	}
-
-	// Validate the status field
-	validStatuses := []string{"CANCELLED"}
-	isValid := false
-	for _, status := range validStatuses {
-		if updateData.Status == status {
-			isValid = true
-			break
-		}
-	}
-	if !isValid {
-		logger.LogError("Invalid status", nil)
+	if updateData.Status != "CANCELLED" {
 		return utils.SendResponse(c, false, "You are not allowed to "+updateData.Status+" this order", nil, fiber.StatusBadRequest)
 	}
 
-	// Check if the order belongs to the vendor
-	obj, _ := primitive.ObjectIDFromHex(updateData.OrderID)
-
-	// Update the order status
-	update := bson.M{
-		"$set": bson.M{
-			"orderStatus": updateData.Status,
-			"reason":      updateData.Reason,
-			"updatedAt":   time.Now().UnixMilli(),
-		},
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, "Error updating order status", nil, fiber.StatusInternalServerError)
 	}
-	// Update the order status
-	var order models.Order
-	err := initializers.OrderCollection().FindOneAndUpdate(c.Context(), bson.M{"_id": obj}, update).Decode(&order)
+
+	query := `UPDATE orders SET order_status = $1, reason = $2, updated_at = $3 WHERE id = $4 RETURNING ` + db.OrderColumns
+	order, err := db.ScanOrder(pool.QueryRow(c.Context(), query, updateData.Status, updateData.Reason, time.Now().UnixMilli(), updateData.OrderID))
 	if err != nil {
 		logger.LogError("Error updating order status", err)
 		return utils.SendResponse(c, false, "Error updating order status", nil, fiber.StatusInternalServerError)
 	}
 
-	//Notify Customer
 	order.ID = updateData.OrderID
-	order.VendorID = updateData.VendorId
+	if updateData.VendorId != "" {
+		order.VendorID = updateData.VendorId
+	}
 
-	var title string = ""
-	var body string = ""
+	var title, body string
 	if updateData.Status == "CANCELLED" {
 		title = utils.OrderCancelledTitle
 		body = utils.OrderCancelledByCustomerBody(order.Name, strconv.FormatFloat(order.TotalAmount, 'f', -1, 64))
@@ -387,13 +317,8 @@ func UpdateOrderStatusByCustomer(c *fiber.Ctx) error {
 		body = utils.OrderCreatedBody(order.Name, strconv.FormatFloat(order.TotalAmount, 'f', -1, 64))
 	}
 	notifyVendorOnOrder(order, title, body)
+	_ = CreateOrderHistory(c.Context(), order, order.CustomerID)
 
-	// Maintain order history
-	err = CreateOrderHistory(c.Context(), order, order.CustomerID)
-	if err != nil {
-		logger.LogError("Error creating order history", err)
-	}
-	logger.LogInfo("Order status updated successfully", map[string]interface{}{"orderId": updateData.OrderID, "status": updateData.Status})
 	return utils.SendResponse(c, true, "Order status updated successfully", nil, fiber.StatusOK)
 }
 
@@ -401,99 +326,69 @@ func UpdateOrderStatusByCustomer(c *fiber.Ctx) error {
 func GeneratePDFInvoice(c *fiber.Ctx) error {
 	orderId := c.Params("orderId")
 	if orderId == "" {
-		logger.LogError("Order ID not found", nil)
 		return utils.SendResponse(c, false, "Order ID is required", nil, fiber.StatusBadRequest)
 	}
 
-	// Fetch order details
-	objectId, err := primitive.ObjectIDFromHex(orderId)
-	if err != nil {
-		logger.LogError("Invalid Order ID", err)
-		return utils.SendResponse(c, false, "Invalid Order ID", nil, fiber.StatusBadRequest)
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, "Database not initialized", nil, fiber.StatusInternalServerError)
 	}
-	var order models.Order
-	err = initializers.OrderCollection().FindOne(c.Context(), bson.M{"_id": objectId}).Decode(&order)
+
+	order, err := db.ScanOrder(pool.QueryRow(c.Context(), `SELECT `+db.OrderColumns+` FROM orders WHERE id = $1`, orderId))
 	if err != nil {
-		logger.LogError("Order not found", err)
 		return utils.SendResponse(c, false, "Order not found", nil, fiber.StatusNotFound)
 	}
 
-	// Fetch customer details
-	customerId, _ := primitive.ObjectIDFromHex(order.CustomerID)
-	var customer models.Customer
-	err = initializers.CustomerData().FindOne(c.Context(), bson.M{"_id": customerId}).Decode(&customer)
+	customer, err := db.ScanCustomer(pool.QueryRow(c.Context(), `SELECT `+db.CustomerColumns+` FROM customers WHERE id = $1`, order.CustomerID))
 	if err != nil {
-		logger.LogError("Error fetching customer", err)
 		return utils.SendResponse(c, false, "Error fetching customer", nil, fiber.StatusInternalServerError)
 	}
 
 	vendor, _ := getVendorByID(order.VendorID)
-
 	return utils.GenerateInvoice(c, order, customer, vendor)
-
 }
 
 // GeneratePDFReceipt generates a PDF Receipt for the given order ID
 func GeneratePDFReceipt(c *fiber.Ctx) error {
 	orderId := c.Params("orderId")
 	if orderId == "" {
-		logger.LogError("Order ID not found", nil)
 		return utils.SendResponse(c, false, "Order ID is required", nil, fiber.StatusBadRequest)
 	}
 
-	// Fetch order details
-	objectId, err := primitive.ObjectIDFromHex(orderId)
-	if err != nil {
-		logger.LogError("Invalid Order ID", err)
-		return utils.SendResponse(c, false, "Invalid Order ID", nil, fiber.StatusBadRequest)
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, "Database not initialized", nil, fiber.StatusInternalServerError)
 	}
 
-	var order models.Order
-	err = initializers.OrderCollection().FindOne(c.Context(), bson.M{"_id": objectId}).Decode(&order)
+	order, err := db.ScanOrder(pool.QueryRow(c.Context(), `SELECT `+db.OrderColumns+` FROM orders WHERE id = $1`, orderId))
 	if err != nil {
-		logger.LogError("Order not found", err)
 		return utils.SendResponse(c, false, "Order not found", nil, fiber.StatusNotFound)
 	}
 
 	vendor, _ := getVendorByID(order.VendorID)
-
 	return GenerateReceipt(c, order, vendor)
-
 }
 
-// Generate receipt in thermal size
+// GenerateReceipt renders a thermal receipt PDF
 func GenerateReceipt(c *fiber.Ctx, order models.Order, vendor models.Vendor) error {
-	// Convert mm to points: 58mm ≈ 165pt, height dynamic (here: 500pt)
 	pdf := gofpdf.NewCustom(&gofpdf.InitType{
 		UnitStr: "pt",
-		Size: gofpdf.SizeType{
-			Wd: 165,
-			Ht: 500, // Or 0 if you prefer auto-height on Save
-		},
+		Size:    gofpdf.SizeType{Wd: 165, Ht: 500},
 	})
-
 	pdf.SetMargins(5, 5, 5)
 	pdf.AddPage()
-
-	// Set font
 	pdf.SetFont("Arial", "", 10)
 
-	// Vendor Title
 	pdf.CellFormat(0, 14, vendor.Name, "", 1, "C", false, 0, "")
-
-	// Order Details
 	pdf.CellFormat(0, 12, "Order ID: "+order.ID, "", 1, "L", false, 0, "")
 	pdf.CellFormat(0, 12, "Customer: "+order.Name, "", 1, "L", false, 0, "")
 	pdf.CellFormat(0, 12, "Date: "+time.UnixMilli(order.CreatedAt).Format("02-Jan-2006 15:04"), "", 1, "L", false, 0, "")
-
 	pdf.Ln(4)
 
-	// Table header
 	pdf.CellFormat(80, 12, "Item", "1", 0, "L", false, 0, "")
 	pdf.CellFormat(30, 12, "Qty", "1", 0, "C", false, 0, "")
 	pdf.CellFormat(55, 12, "Total", "1", 1, "R", false, 0, "")
 
-	// Order Items
 	for _, item := range order.Products {
 		pdf.CellFormat(80, 12, item.Name, "1", 0, "L", false, 0, "")
 		pdf.CellFormat(30, 12, fmt.Sprintf("%v", item.Quantity), "1", 0, "C", false, 0, "")
@@ -503,10 +398,8 @@ func GenerateReceipt(c *fiber.Ctx, order models.Order, vendor models.Vendor) err
 	pdf.Ln(4)
 	pdf.CellFormat(0, 14, fmt.Sprintf("Grand Total: ₹%.2f", order.TotalAmount), "", 1, "R", false, 0, "")
 
-	// Save PDF to buffer
 	var buf bytes.Buffer
-	err := pdf.Output(&buf)
-	if err != nil {
+	if err := pdf.Output(&buf); err != nil {
 		return err
 	}
 
@@ -516,12 +409,11 @@ func GenerateReceipt(c *fiber.Ctx, order models.Order, vendor models.Vendor) err
 }
 
 func notifyVendorOnOrder(order models.Order, title string, body string) {
-	//Notify Vendor
 	vendor, _ := utils.GetVendorByID(order.VendorID)
 	notification := models.Notification{
 		Title:       title,
 		Body:        body,
-		Token:       vendor.FcmToken, // Assuming vendor.FcmToken holds the FCM token
+		Token:       vendor.FcmToken,
 		RecipientID: order.VendorID,
 		CreatedAt:   utils.GetCurrentTimestamp(),
 		UpdatedAt:   utils.GetCurrentTimestamp(),
@@ -536,7 +428,6 @@ func notifyVendorOnOrder(order models.Order, title string, body string) {
 }
 
 func notifyCustomerOnOrder(order models.Order, title string, body string) {
-	//Notify Customer
 	customer, _ := utils.GetCustomerByID(order.CustomerID)
 	notificationCustomer := models.Notification{
 		Title:       title,
@@ -548,15 +439,14 @@ func notifyCustomerOnOrder(order models.Order, title string, body string) {
 		Data: map[string]string{
 			"deepLink":     "dukanwalaa://app/order/" + order.ID,
 			"click_action": "FLUTTER_NOTIFICATION_CLICK",
-		}}
+		},
+	}
 	if err := FCMService.SendNotification(notificationCustomer); err != nil {
 		logger.LogError("Failed to send notification", err)
 	}
 }
 
-// Notify Admin on Order
 func notifyAdminOnOrder(order models.Order, title string, body string) {
-	//Notify Admin
 	admins, err := utils.GetAllAdmins()
 	if err != nil {
 		logger.LogError("Error fetching admins", err)
@@ -566,7 +456,7 @@ func notifyAdminOnOrder(order models.Order, title string, body string) {
 		notificationAdmin := models.Notification{
 			Title:       title,
 			Body:        body,
-			Token:       admin.FcmToken, // Assuming admin.FcmToken holds the FCM token
+			Token:       admin.FcmToken,
 			RecipientID: admin.ID,
 			CreatedAt:   utils.GetCurrentTimestamp(),
 			UpdatedAt:   utils.GetCurrentTimestamp(),
@@ -579,275 +469,129 @@ func notifyAdminOnOrder(order models.Order, title string, body string) {
 			logger.LogError("Failed to send notification to admin", err)
 		}
 	}
-	logger.LogInfo("Admin notified successfully for order", map[string]interface{}{"orderId": order.ID})
 }
 
-// All product by Customer
+func fetchOrderList(c *fiber.Ctx, ownerCol, ownerID, emptyMsg, successMsg string) error {
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, "Error counting order", nil, fiber.StatusInternalServerError)
+	}
+
+	page := c.QueryInt("page", 1)
+	limit := c.QueryInt("limit", 10)
+	sortBy := c.Query("sortBy", "createdAt")
+	sortOrder := c.Query("order", c.Query("sortOrder", "desc"))
+	search := c.Query("search", "")
+	orderStatus := c.Query("orderStatus", "")
+
+	if page < 1 {
+		return utils.SendResponse(c, false, "Page number must be greater than 0", nil, fiber.StatusBadRequest)
+	}
+	if limit < 1 || limit > 100 {
+		return utils.SendResponse(c, false, "Limit must be between 1 and 100", nil, fiber.StatusBadRequest)
+	}
+
+	conditions := []string{ownerCol + " = $1"}
+	args := []interface{}{ownerID}
+	argIdx := 2
+
+	if orderStatus != "" {
+		statuses := utils.SplitAndTrim(orderStatus, ",")
+		if len(statuses) > 0 {
+			conditions = append(conditions, fmt.Sprintf("order_status = ANY($%d)", argIdx))
+			args = append(args, statuses)
+			argIdx++
+		}
+	}
+	if search != "" {
+		conditions = append(conditions, fmt.Sprintf("name ILIKE $%d", argIdx))
+		args = append(args, "%"+search+"%")
+		argIdx++
+	}
+
+	whereClause := " WHERE " + strings.Join(conditions, " AND ")
+
+	sortColumnMap := map[string]string{
+		"createdAt": "created_at",
+		"name":      "name",
+		"updatedAt": "updated_at",
+	}
+	sortCol, ok := sortColumnMap[sortBy]
+	if !ok {
+		sortBy = "createdAt"
+		sortCol = "created_at"
+	}
+	dir := "ASC"
+	if strings.ToLower(sortOrder) == "desc" {
+		dir = "DESC"
+	}
+
+	var totalCount int64
+	if err := pool.QueryRow(c.Context(), `SELECT COUNT(*) FROM orders`+whereClause, args...).Scan(&totalCount); err != nil {
+		return utils.SendResponse(c, false, "Error counting order", nil, fiber.StatusInternalServerError)
+	}
+
+	offset := (page - 1) * limit
+	dataQuery := fmt.Sprintf(
+		`SELECT %s FROM orders%s ORDER BY %s %s LIMIT $%d OFFSET $%d`,
+		db.OrderColumns, whereClause, sortCol, dir, argIdx, argIdx+1,
+	)
+	dataArgs := append(append([]interface{}{}, args...), limit, offset)
+
+	rows, err := pool.Query(c.Context(), dataQuery, dataArgs...)
+	if err != nil {
+		return utils.SendResponse(c, false, "Error fetching order", nil, fiber.StatusInternalServerError)
+	}
+	defer rows.Close()
+
+	orders := []models.Order{}
+	for rows.Next() {
+		o, err := db.ScanOrder(rows)
+		if err != nil {
+			return utils.SendResponse(c, false, "Error processing order data", nil, fiber.StatusInternalServerError)
+		}
+		orders = append(orders, o)
+	}
+
+	totalPages := int(math.Ceil(float64(totalCount) / float64(limit)))
+	response := fiber.Map{
+		"metadata": fiber.Map{
+			"currentPage":  page,
+			"totalPages":   totalPages,
+			"totalItems":   totalCount,
+			"itemsPerPage": limit,
+			"hasNextPage":  page < totalPages,
+			"hasPrevPage":  page > 1,
+		},
+		"filters": fiber.Map{"search": search},
+		"sorting": fiber.Map{"field": sortBy, "order": sortOrder},
+		"data":    orders,
+	}
+
+	if len(orders) == 0 {
+		return utils.SendResponse(c, true, emptyMsg, response, fiber.StatusOK)
+	}
+	return utils.SendResponse(c, true, successMsg, response, fiber.StatusOK)
+}
+
 func GetOrderListByCustomer(c *fiber.Ctx) error {
-
-	// Get the customer ID from the token (or from params)
 	customerId, err := utils.GetUserIdFromToken(c)
-	if err != nil {
-		logger.LogError("Vendor ID not found", err)
+	if err != nil || customerId == "" {
 		return utils.SendResponse(c, false, "Unable to find vendor ID", nil, fiber.StatusBadRequest)
 	}
-
-	page := c.QueryInt("page", 1)
-	limit := c.QueryInt("limit", 10)
-	sortBy := c.Query("sortBy", "createdAt")
-	sortOrder := c.Query("sortBy", "desc")
-
-	// Parse filter parameters
-	search := c.Query("search", "")
-	orderStatus := c.Query("orderStatus", "")
-
-	// Validate pagination parameters
-	if page < 1 {
-		logger.LogError("Invalid page number", nil)
-		return utils.SendResponse(c, false, "Page number must be greater than 0", nil, fiber.StatusBadRequest)
-	}
-	if limit < 1 || limit > 100 {
-		logger.LogError("Invalid limit value", nil)
-		return utils.SendResponse(c, false, "Limit must be between 1 and 100", nil, fiber.StatusBadRequest)
-	}
-
-	// Build filter
-	filter := bson.M{"customerId": customerId}
-	if orderStatus != "" {
-		filter["orderStatus"] = bson.M{"$in": utils.SplitAndTrim(orderStatus, ",")}
-	}
-
-	// Add search filter if provided
-	if search != "" {
-		filter["$or"] = []bson.M{
-			{"name": bson.M{"$regex": search, "$options": "i"}},
-		}
-	}
-
-	// Calculate skip value for pagination
-	skip := (page - 1) * limit
-
-	// Validate sort field
-	validSortFields := map[string]bool{
-		"createdAt": true,
-		"name":      true,
-		"updatedAt": true,
-	}
-	if !validSortFields[sortBy] {
-		sortBy = "createdAt"
-	}
-
-	// Set sort order
-	sortValue := 1
-	if sortOrder == "desc" {
-		sortValue = -1
-	}
-
-	// Get total count for pagination
-	totalCount, err := initializers.OrderCollection().CountDocuments(c.Context(), filter)
-	if err != nil {
-		logger.LogError("Error counting order", err)
-		return utils.SendResponse(c, false, "Error counting order", nil, fiber.StatusInternalServerError)
-	}
-
-	// Execute query with pagination and sorting
-	findOptions := options.Find().
-		SetSort(bson.D{{Key: sortBy, Value: sortValue}}).
-		SetSkip(int64(skip)).
-		SetLimit(int64(limit))
-
-	cursor, err := initializers.OrderCollection().Find(c.Context(), filter, findOptions)
-	if err != nil {
-		logger.LogError("Error fetching order", err)
-		return utils.SendResponse(c, false, "Error fetching order", nil, fiber.StatusInternalServerError)
-	}
-	defer cursor.Close(c.Context())
-
-	var orders []models.Order = []models.Order{}
-	if err := cursor.All(c.Context(), &orders); err != nil {
-		logger.LogError("Error processing order data", err)
-		return utils.SendResponse(c, false, "Error processing order data", nil, fiber.StatusInternalServerError)
-	}
-
-	// Calculate pagination metadata
-	totalPages := int(math.Ceil(float64(totalCount) / float64(limit)))
-	hasNextPage := page < totalPages
-	hasPrevPage := page > 1
-
-	// Prepare response
-	response := fiber.Map{
-		"metadata": fiber.Map{
-			"currentPage":  page,
-			"totalPages":   totalPages,
-			"totalItems":   totalCount,
-			"itemsPerPage": limit,
-			"hasNextPage":  hasNextPage,
-			"hasPrevPage":  hasPrevPage,
-		},
-		"filters": fiber.Map{
-			"search": search,
-		},
-		"sorting": fiber.Map{
-			"field": sortBy,
-			"order": sortOrder,
-		},
-		"data": orders,
-	}
-
-	// Log success with metadata
-	logger.LogInfo("Products fetched successfully", map[string]interface{}{
-		"page":        page,
-		"limit":       limit,
-		"totalItems":  totalCount,
-		"totalPages":  totalPages,
-		"resultCount": len(orders),
-	})
-
-	if len(orders) == 0 {
-		return utils.SendResponse(c, true, "No products found", response, fiber.StatusOK)
-	}
-
-	return utils.SendResponse(c, true, "Products fetched successfully", response, fiber.StatusOK)
+	return fetchOrderList(c, "customer_id", customerId, "No products found", "Products fetched successfully")
 }
 
-// All product by Vendor
 func GetOrderListByVendor(c *fiber.Ctx) error {
-	// Get the vendor ID from the token (or from params)
 	vendorId, err := utils.GetUserIdFromToken(c)
-	if err != nil {
-		logger.LogError("Vendor ID not found", err)
-		return utils.SendResponse(c, false, "Unable to find vendor ID", nil, fiber.StatusBadRequest)
-	}
-	// Parse pagination parameters
-	page := c.QueryInt("page", 1)
-	limit := c.QueryInt("limit", 10)
-	sortBy := c.Query("sortBy", "createdAt")
-	sortOrder := c.Query("sortBy", "desc")
-
-	if vendorId == "" {
-		logger.LogError("Vendor ID not found", nil)
+	if err != nil || vendorId == "" {
 		return utils.SendResponse(c, false, "Vendor ID is required", nil, fiber.StatusBadRequest)
-
 	}
-
-	// Parse filter parameters
-	search := c.Query("search", "")
-	orderStatus := c.Query("orderStatus", "")
-
-	// Validate pagination parameters
-	if page < 1 {
-		logger.LogError("Invalid page number", nil)
-		return utils.SendResponse(c, false, "Page number must be greater than 0", nil, fiber.StatusBadRequest)
-	}
-	if limit < 1 || limit > 100 {
-		logger.LogError("Invalid limit value", nil)
-		return utils.SendResponse(c, false, "Limit must be between 1 and 100", nil, fiber.StatusBadRequest)
-	}
-
-	// Build filter
-	filter := bson.M{"vendorId": vendorId}
-	if orderStatus != "" {
-		filter["orderStatus"] = bson.M{"$in": utils.SplitAndTrim(orderStatus, ",")}
-	}
-
-	// Add search filter if provided
-	if search != "" {
-		filter["$or"] = []bson.M{
-			{"name": bson.M{"$regex": search, "$options": "i"}},
-		}
-	}
-
-	// Calculate skip value for pagination
-	skip := (page - 1) * limit
-
-	// Validate sort field
-	validSortFields := map[string]bool{
-		"createdAt": true,
-		"name":      true,
-		"updatedAt": true,
-	}
-	if !validSortFields[sortBy] {
-		sortBy = "createdAt"
-	}
-
-	// Set sort order
-	sortValue := 1
-	if sortOrder == "desc" {
-		sortValue = -1
-	}
-
-	// Get total count for pagination
-	totalCount, err := initializers.OrderCollection().CountDocuments(c.Context(), filter)
-	if err != nil {
-		logger.LogError("Error counting order", err)
-		return utils.SendResponse(c, false, "Error counting order", nil, fiber.StatusInternalServerError)
-	}
-
-	// Execute query with pagination and sorting
-	findOptions := options.Find().
-		SetSort(bson.D{{Key: sortBy, Value: sortValue}}).
-		SetSkip(int64(skip)).
-		SetLimit(int64(limit))
-
-	cursor, err := initializers.OrderCollection().Find(c.Context(), filter, findOptions)
-	if err != nil {
-		logger.LogError("Error fetching order", err)
-		return utils.SendResponse(c, false, "Error fetching order", nil, fiber.StatusInternalServerError)
-	}
-	defer cursor.Close(c.Context())
-
-	var orders []models.Order
-	if err := cursor.All(c.Context(), &orders); err != nil {
-		logger.LogError("Error processing order data", err)
-		return utils.SendResponse(c, false, "Error processing order data", nil, fiber.StatusInternalServerError)
-	}
-
-	// Calculate pagination metadata
-	totalPages := int(math.Ceil(float64(totalCount) / float64(limit)))
-	hasNextPage := page < totalPages
-	hasPrevPage := page > 1
-
-	// Prepare response
-	response := fiber.Map{
-		"metadata": fiber.Map{
-			"currentPage":  page,
-			"totalPages":   totalPages,
-			"totalItems":   totalCount,
-			"itemsPerPage": limit,
-			"hasNextPage":  hasNextPage,
-			"hasPrevPage":  hasPrevPage,
-		},
-		"filters": fiber.Map{
-			"search": search,
-		},
-		"sorting": fiber.Map{
-			"field": sortBy,
-			"order": sortOrder,
-		},
-		"data": orders,
-	}
-
-	// Log success with metadata
-	logger.LogInfo("Orders fetched successfully", map[string]interface{}{
-		"vendorId":    vendorId,
-		"page":        page,
-		"limit":       limit,
-		"totalItems":  totalCount,
-		"totalPages":  totalPages,
-		"resultCount": len(orders),
-	})
-
-	if len(orders) == 0 {
-		return utils.SendResponse(c, true, "No orders found", response, fiber.StatusOK)
-	}
-
-	return utils.SendResponse(c, true, "Order fetched successfully", response, fiber.StatusOK)
+	return fetchOrderList(c, "vendor_id", vendorId, "No orders found", "Order fetched successfully")
 }
 
-//Admin
-
+// Admin
 func GetOrderListByAdmin(c *fiber.Ctx) error {
-	// Get query parameters
 	page := c.QueryInt("page", 1)
 	limit := c.QueryInt("limit", 10)
 	sortBy := c.Query("sortBy", "createdAt")
@@ -855,90 +599,114 @@ func GetOrderListByAdmin(c *fiber.Ctx) error {
 	orderStatus := c.Query("orderStatus", "")
 	vendorId := c.Query("vendorId", "")
 	customerId := c.Query("customerId", "")
-	// Validate pagination parameters
+
 	if page < 1 {
-		logger.LogError("Invalid page number", nil)
 		return utils.SendResponse(c, false, "Page number must be greater than 0", nil, fiber.StatusBadRequest)
 	}
 	if limit < 1 || limit > 100 {
-		logger.LogError("Invalid limit value", nil)
 		return utils.SendResponse(c, false, "Limit must be between 1 and 100", nil, fiber.StatusBadRequest)
 	}
-	// Validate sort field
-	validSortFields := map[string]bool{
-		"createdAt":   true,
-		"updatedAt":   true,
-		"orderStatus": true,
-		"totalAmount": true,
-		"vendorId":    true,
-		"customerId":  true,
+
+	sortColumnMap := map[string]string{
+		"createdAt":   "created_at",
+		"updatedAt":   "updated_at",
+		"orderStatus": "order_status",
+		"totalAmount": "total_amount",
+		"vendorId":    "vendor_id",
+		"customerId":  "customer_id",
 	}
-	if !validSortFields[sortBy] {
-		logger.LogError("Invalid sort field", nil)
+	sortCol, valid := sortColumnMap[sortBy]
+	if !valid {
 		return utils.SendResponse(c, false, "Invalid sort field", nil, fiber.StatusBadRequest)
 	}
-	// Set sort order
+	dir := "ASC"
 	sortValue := 1
-	if sortOrder == "desc" {
+	if strings.ToLower(sortOrder) == "desc" {
+		dir = "DESC"
 		sortValue = -1
 	}
-	// Build filter
-	filter := bson.M{}
-	if orderStatus != "" {
-		filter["orderStatus"] = bson.M{"$in": utils.SplitAndTrim(orderStatus, ",")}
-	}
-	if vendorId != "" {
-		filter["vendorId"] = vendorId
-	}
-	if customerId != "" {
-		filter["customerId"] = customerId
-	}
 
-	// Calculate skip value for pagination
-	skip := (page - 1) * limit
-	// Get total count for pagination
-	totalCount, err := initializers.OrderCollection().CountDocuments(c.Context(), filter)
-
-	if err != nil {
-		logger.LogError("Error counting orders", err)
+	pool := initializers.GetDB()
+	if pool == nil {
 		return utils.SendResponse(c, false, "Error counting orders", nil, fiber.StatusInternalServerError)
 	}
-	// Execute query with pagination and sorting
-	findOptions := options.Find().
-		SetSort(bson.M{"createdAt": sortValue}).
-		SetSkip(int64(skip)).
-		SetLimit(int64(limit)).
-		SetProjection(bson.M{"_id": 0, "createdAt": 0})
-	cursor, err := initializers.OrderCollection().Find(c.Context(), filter, findOptions)
+
+	var conditions []string
+	var args []interface{}
+	argIdx := 1
+
+	if orderStatus != "" {
+		statuses := utils.SplitAndTrim(orderStatus, ",")
+		if len(statuses) > 0 {
+			conditions = append(conditions, fmt.Sprintf("order_status = ANY($%d)", argIdx))
+			args = append(args, statuses)
+			argIdx++
+		}
+	}
+	if vendorId != "" {
+		conditions = append(conditions, fmt.Sprintf("vendor_id = $%d", argIdx))
+		args = append(args, vendorId)
+		argIdx++
+	}
+	if customerId != "" {
+		conditions = append(conditions, fmt.Sprintf("customer_id = $%d", argIdx))
+		args = append(args, customerId)
+		argIdx++
+	}
+
+	whereClause := ""
+	if len(conditions) > 0 {
+		whereClause = " WHERE " + strings.Join(conditions, " AND ")
+	}
+
+	var totalCount int64
+	if err := pool.QueryRow(c.Context(), `SELECT COUNT(*) FROM orders`+whereClause, args...).Scan(&totalCount); err != nil {
+		return utils.SendResponse(c, false, "Error counting orders", nil, fiber.StatusInternalServerError)
+	}
+
+	offset := (page - 1) * limit
+	dataQuery := fmt.Sprintf(
+		`SELECT %s FROM orders%s ORDER BY %s %s LIMIT $%d OFFSET $%d`,
+		db.OrderColumns, whereClause, sortCol, dir, argIdx, argIdx+1,
+	)
+	dataArgs := append(append([]interface{}{}, args...), limit, offset)
+
+	rows, err := pool.Query(c.Context(), dataQuery, dataArgs...)
 	if err != nil {
-		logger.LogError("Error finding orders", err)
 		return utils.SendResponse(c, false, "Error finding orders", nil, fiber.StatusInternalServerError)
 	}
-	defer cursor.Close(c.Context())
+	defer rows.Close()
+
 	var orderList []models.Order
-	if err := cursor.All(c.Context(), &orderList); err != nil {
-		logger.LogError("Error parsing orders", err)
-		return utils.SendResponse(c, false, "Error parsing orders", nil, fiber.StatusInternalServerError)
+	for rows.Next() {
+		o, err := db.ScanOrder(rows)
+		if err != nil {
+			return utils.SendResponse(c, false, "Error parsing orders", nil, fiber.StatusInternalServerError)
+		}
+		o.ID = ""
+		o.CreatedAt = 0
+		orderList = append(orderList, o)
 	}
-	// Return response with pagination data
+
+	if len(orderList) == 0 {
+		return utils.SendResponse(c, false, "No orders found", nil, fiber.StatusNotFound)
+	}
+
 	totalPages := int(math.Ceil(float64(totalCount) / float64(limit)))
-	hasNextPage := page < totalPages
-	hasPrevPage := page > 1
 	response := fiber.Map{
 		"metadata": fiber.Map{
 			"currentPage":  page,
 			"totalPages":   totalPages,
 			"totalItems":   totalCount,
 			"itemsPerPage": limit,
-			"hasNextPage":  hasNextPage,
-			"hasPrevPage":  hasPrevPage,
+			"hasNextPage":  page < totalPages,
+			"hasPrevPage":  page > 1,
 		},
 		"filters": fiber.Map{
 			"orderStatus": orderStatus,
 			"sort":        sortValue,
 			"vendorId":    vendorId,
-
-			"customerId": customerId,
+			"customerId":  customerId,
 		},
 		"sorting": fiber.Map{
 			"field": sortBy,
@@ -946,199 +714,115 @@ func GetOrderListByAdmin(c *fiber.Ctx) error {
 		},
 		"orders": orderList,
 	}
-	// Log success with metadata
-
-	logger.LogInfo("Orders fetched successfully", map[string]interface{}{
-		"page":  page,
-		"limit": limit,
-
-		"totalItems":  totalCount,
-		"totalPages":  totalPages,
-		"resultCount": len(orderList),
-	})
-	if len(orderList) == 0 {
-		return utils.SendResponse(c, false, "No orders found", nil, fiber.StatusNotFound)
-	}
 	return utils.SendResponse(c, true, "Orders fetched successfully", response, fiber.StatusOK)
 }
 
 // GetOrderDetailByAdmin retrieves the details of a single order by admin
 func GetOrderDetailByAdmin(c *fiber.Ctx) error {
-	orderId := c.Params("orderId")
-	if orderId == "" {
-		logger.LogError("Order ID not found", nil)
-		return utils.SendResponse(c, false, "Order ID is required", nil, fiber.StatusBadRequest)
-	}
-
-	var order models.Order
-	objId, _ := primitive.ObjectIDFromHex(orderId)
-	filter := bson.M{"_id": objId}
-
-	err := initializers.OrderCollection().FindOne(c.Context(), filter).Decode(&order)
-	if err == mongo.ErrNoDocuments {
-		logger.LogError("Order not found", nil)
-		return utils.SendResponse(c, false, "Order not found", nil, fiber.StatusNotFound)
-	} else if err != nil {
-		logger.LogError("Error fetching order", err)
-		return utils.SendResponse(c, false, "Error fetching order", nil, fiber.StatusInternalServerError)
-	}
-
-	logger.LogInfo("Order details fetched successfully", map[string]interface{}{"order": order})
-	return utils.SendResponse(c, true, "Order details fetched successfully", order, fiber.StatusOK)
+	return GetOrderDetail(c)
 }
 
-// UpdateOrderStatusByVendor updates the status of an order
+// UpdateOrderStatusByAdmin updates order status on behalf of admin
 func UpdateOrderStatusByAdmin(c *fiber.Ctx) error {
-	// Get the vendor ID from the token (or from params)
 	admin, err := utils.GetUserIdFromToken(c)
 	if err != nil {
-		logger.LogError("Vendor ID not found", err)
 		return utils.SendResponse(c, false, "Unable to find vendor ID", nil, fiber.StatusBadRequest)
 	}
 
-	// Parse the request body to get the new status
 	var updateData struct {
 		OrderID string `json:"orderId"`
 		Status  string `json:"orderStatus"`
 		Reason  string `json:"reason,omitempty"`
 	}
 	if err := c.BodyParser(&updateData); err != nil {
-		logger.LogError("Invalid input format", err)
 		return utils.SendResponse(c, false, "Invalid input format", nil, fiber.StatusBadRequest)
 	}
 
-	// Define valid status transitions
-	validTransitions := map[string][]string{
-		"AWAITING_CONFIRMATION": {"IN_PROGRESS", "REJECTED"},
-		"IN_PROGRESS":           {"OUT_FOR_DELIVERY", "CANCELLED", "COMPLETED"},
-		"OUT_FOR_DELIVERY":      {"COMPLETED"},
-		"COMPLETED":             {},
-		"CANCELLED":             {},
-		"REJECTED":              {},
-	}
-
-	// Check if the order belongs to the vendor
-	obj, _ := primitive.ObjectIDFromHex(updateData.OrderID)
-	filter := bson.M{
-		"_id": obj,
-	}
-	var order models.Order
-	err = initializers.OrderCollection().FindOne(c.Context(), filter).Decode(&order)
-	if err == mongo.ErrNoDocuments {
-		logger.LogError("Order not found", err)
-		return utils.SendResponse(c, false, "Order not found or not authorized", nil, fiber.StatusNotFound)
-	} else if err != nil {
-		logger.LogError("Error fetching order", err)
+	pool := initializers.GetDB()
+	if pool == nil {
 		return utils.SendResponse(c, false, "Error fetching order", nil, fiber.StatusInternalServerError)
 	}
 
-	// Check if current status has valid transitions
-	allowedTransitions, exists := validTransitions[order.OrderStatus]
+	order, err := db.ScanOrder(pool.QueryRow(c.Context(), `SELECT `+db.OrderColumns+` FROM orders WHERE id = $1`, updateData.OrderID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return utils.SendResponse(c, false, "Order not found or not authorized", nil, fiber.StatusNotFound)
+	}
+	if err != nil {
+		return utils.SendResponse(c, false, "Error fetching order", nil, fiber.StatusInternalServerError)
+	}
+
+	exists, valid := isTransitionAllowed(order.OrderStatus, updateData.Status)
 	if !exists {
-		logger.LogError("Invalid current status", nil)
 		return utils.SendResponse(c, false, "Invalid current order status", nil, fiber.StatusBadRequest)
 	}
-
-	// Check if requested transition is valid
-	isValidTransition := false
-	for _, validStatus := range allowedTransitions {
-		if updateData.Status == validStatus {
-			isValidTransition = true
-			break
-		}
-	}
-
-	if !isValidTransition {
-		logger.LogError("Invalid status transition", nil)
+	if !valid {
 		return utils.SendResponse(c, false, fmt.Sprintf("Cannot transition from %s to %s", order.OrderStatus, updateData.Status), nil, fiber.StatusBadRequest)
 	}
-
-	// If transitioning to REJECTED, reason is required
 	if updateData.Status == "REJECTED" && updateData.Reason == "" {
-		logger.LogError("Reason required for rejection", nil)
 		return utils.SendResponse(c, false, "Reason is required when rejecting an order", nil, fiber.StatusBadRequest)
 	}
 
-	// Update the order status and reason if provided
-	update := bson.M{
-		"$set": bson.M{
-			"orderStatus": updateData.Status,
-			"reason":      updateData.Reason,
-			"updatedAt":   time.Now().UnixMilli(),
-		},
-	}
-	_, err = initializers.OrderCollection().UpdateOne(c.Context(), filter, update)
-	if err != nil {
-		logger.LogError("Error updating order status", err)
+	if _, err := pool.Exec(c.Context(),
+		`UPDATE orders SET order_status = $1, reason = $2, updated_at = $3 WHERE id = $4`,
+		updateData.Status, updateData.Reason, time.Now().UnixMilli(), updateData.OrderID,
+	); err != nil {
 		return utils.SendResponse(c, false, "Error updating order status", nil, fiber.StatusInternalServerError)
 	}
 
+	order.OrderStatus = updateData.Status
 	vendor, _ := utils.GetVendorByID(order.VendorID)
-	var title string = ""
-	var body string = ""
+	var title, body string
+	shortID := orderShortID(order.ID)
+	amt := strconv.FormatFloat(order.TotalAmount, 'f', -1, 64)
+
 	switch updateData.Status {
 	case "REJECTED":
 		title = utils.OrderRejectedTitle
-		body = utils.OrderRejectedBody(order.Name, order.ID[:8], strconv.FormatFloat(order.TotalAmount, 'f', -1, 64), vendor.BusinessName)
+		body = utils.OrderRejectedBody(order.Name, shortID, amt, vendor.BusinessName)
 	case "IN_PROGRESS":
-		//Update Balance Amount
-		err := utils.AddCommission(order, vendor)
-		if err != nil {
-			logger.LogError("Error updating vendor balance", err)
+		if err := utils.AddCommission(order, vendor); err != nil {
 			return utils.SendResponse(c, false, "Error updating vendor balance", nil, fiber.StatusInternalServerError)
-
 		}
 		title = utils.OrderAcceptedTitle
-		body = utils.OrderAcceptedBody(order.Name, order.ID[:8], strconv.FormatFloat(order.TotalAmount, 'f', -1, 64), vendor.BusinessName)
+		body = utils.OrderAcceptedBody(order.Name, shortID, amt, vendor.BusinessName)
 	case "OUT_FOR_DELIVERY":
 		title = utils.OrderOutForDeliveryTitle
-		body = utils.OrderOutForDeliveryBody(order.Name, order.ID[:8], strconv.FormatFloat(order.TotalAmount, 'f', -1, 64), vendor.BusinessName)
+		body = utils.OrderOutForDeliveryBody(order.Name, shortID, amt, vendor.BusinessName)
 	case "COMPLETED":
 		title = utils.OrderCompletedTitle
-		body = utils.OrderCompletedBody(order.Name, order.ID[:8], strconv.FormatFloat(order.TotalAmount, 'f', -1, 64), vendor.BusinessName)
+		body = utils.OrderCompletedBody(order.Name, shortID, amt, vendor.BusinessName)
 	case "CANCELLED":
 		title = utils.OrderCancelledTitle
-		body = utils.OrderCancelledByVendorBody(order.Name, order.ID[:8], strconv.FormatFloat(order.TotalAmount, 'f', -1, 64), vendor.BusinessName)
+		body = utils.OrderCancelledByVendorBody(order.Name, shortID, amt, vendor.BusinessName)
 	}
 
-	// Notify Customer
 	notifyCustomerOnOrder(order, title, body)
+	_ = CreateOrderHistory(c.Context(), order, admin)
 
-	// Maintain order history
-	err = CreateOrderHistory(c.Context(), order, admin)
-	if err != nil {
-		logger.LogError("Error creating order history", err)
-	}
-
-	logger.LogInfo("Order status updated successfully", map[string]interface{}{"orderId": updateData.OrderID, "status": updateData.Status})
 	return utils.SendResponse(c, true, "Order status updated successfully", nil, fiber.StatusOK)
 }
 
-// Mantain history of order
+// CreateOrderHistory appends a history entry to the order
 func CreateOrderHistory(ctx context.Context, order models.Order, userId string) error {
-	// Create a new order history entry
+	pool := initializers.GetDB()
+	if pool == nil {
+		return errors.New("database not initialized")
+	}
+
 	orderHistory := models.OrderHistory{
 		Status:    order.OrderStatus,
 		UpdateBy:  userId,
 		CreatedAt: time.Now().UnixMilli(),
 	}
-
 	order.OrderHistory = append(order.OrderHistory, orderHistory)
 
-	// Iupdate the order with the new history entry
-	filter := bson.M{"_id": order.ID}
-	update := bson.M{
-		"$set": bson.M{
-			"orderHistory": order.OrderHistory,
-			"updatedAt":    time.Now().UnixMilli(),
-		},
-	}
-	_, err := initializers.OrderCollection().UpdateOne(ctx, filter, update)
-
+	_, err := pool.Exec(ctx,
+		`UPDATE orders SET order_history = $1, updated_at = $2 WHERE id = $3`,
+		db.MarshalJSON(order.OrderHistory, "[]"), time.Now().UnixMilli(), order.ID,
+	)
 	if err != nil {
 		logger.LogError("Error creating order history", err)
 		return err
 	}
-
 	return nil
 }

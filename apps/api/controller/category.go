@@ -8,10 +8,7 @@ import (
 	"github.com/dukannwalaa/customer-api/models"
 	"github.com/dukannwalaa/customer-api/utils"
 	"github.com/gofiber/fiber/v2"
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/bson/primitive"
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
+	"github.com/jackc/pgx/v5"
 )
 
 // CreateCategory handles the creation of a new category
@@ -23,48 +20,39 @@ func CreateCategory(c *fiber.Ctx) error {
 	}
 
 	var category models.Category
-
-	// Parse the request body
 	if err := c.BodyParser(&category); err != nil {
 		logger.LogError("Invalid input format", err)
 		return utils.SendResponse(c, false, utils.InvalidInputFormat, nil, fiber.StatusBadRequest)
 	}
 
-	// Set timestamps and vendor ID
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, utils.CategoryError, nil, fiber.StatusInternalServerError)
+	}
+
 	now := time.Now().UnixMilli()
+	category.ID = initializers.NewID()
 	category.CreatedAt = now
 	category.UpdatedAt = now
 	category.VendorID = vendorId
 	category.IsActive = true
-	category.Position = 0
-	// Get the current highest position for the vendor's categories
-	var maxPositionCategory models.Category
-	err = initializers.CategoryCollection().FindOne(
-		c.Context(),
-		bson.M{"vendorId": vendorId},
-		options.FindOne().SetSort(bson.D{{Key: "position", Value: -1}}),
-	).Decode(&maxPositionCategory)
 
-	if err != nil && err != mongo.ErrNoDocuments {
+	var maxPos int32
+	if err := pool.QueryRow(c.Context(), `SELECT COALESCE(MAX(position), 0) FROM categories WHERE vendor_id = $1`, vendorId).Scan(&maxPos); err != nil {
 		logger.LogError("Error fetching max position category", err)
 		return utils.SendResponse(c, false, utils.CategoryError, nil, fiber.StatusInternalServerError)
 	}
+	category.Position = maxPos + 1
 
-	if err == mongo.ErrNoDocuments {
-		category.Position = 1
-	} else {
-		category.Position = maxPositionCategory.Position + 1
-	}
-
-	// Create new category entry
-	result, err := initializers.CategoryCollection().InsertOne(c.Context(), category)
+	_, err = pool.Exec(c.Context(),
+		`INSERT INTO categories (id, vendor_id, name, image_url, product_count, is_active, position, created_at, updated_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		category.ID, category.VendorID, category.Name, category.ImageUrl, category.ProductCount,
+		category.IsActive, category.Position, category.CreatedAt, category.UpdatedAt,
+	)
 	if err != nil {
 		logger.LogError("Error creating category", err)
 		return utils.SendResponse(c, false, utils.CategoryError, nil, fiber.StatusInternalServerError)
-	}
-
-	if objectID, ok := result.InsertedID.(primitive.ObjectID); ok {
-		category.ID = objectID.Hex()
 	}
 
 	logger.LogInfo("Category created successfully", map[string]interface{}{"category": category})
@@ -83,9 +71,6 @@ func UpdateCategory(c *fiber.Ctx) error {
 		logger.LogError("Invalid input format", err)
 		return utils.SendResponse(c, false, utils.InvalidInputFormat, nil, fiber.StatusBadRequest)
 	}
-	logger.LogInfo("Request body parsed successfully", map[string]interface{}{
-		"categoryName": category.Name,
-	})
 
 	vendorId, err := utils.GetUserIdFromToken(c)
 	if err != nil {
@@ -93,20 +78,19 @@ func UpdateCategory(c *fiber.Ctx) error {
 		return utils.SendResponse(c, false, utils.UnauthorizedAccess, nil, fiber.StatusUnauthorized)
 	}
 
-	objID, err := primitive.ObjectIDFromHex(categoryId)
-	if err != nil {
-		logger.LogError("Invalid category ID format", err)
-		return utils.SendResponse(c, false, utils.InvalidInputFormat, nil, fiber.StatusBadRequest)
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, utils.CategoryError, nil, fiber.StatusInternalServerError)
 	}
 
-	filter := bson.M{
-		"_id":      objID,
-		"vendorId": vendorId,
-	}
+	var existing models.Category
+	err = pool.QueryRow(c.Context(),
+		`SELECT id, vendor_id, name, image_url, product_count, is_active, position, created_at, updated_at
+		 FROM categories WHERE id = $1 AND vendor_id = $2`,
+		categoryId, vendorId,
+	).Scan(&existing.ID, &existing.VendorID, &existing.Name, &existing.ImageUrl, &existing.ProductCount, &existing.IsActive, &existing.Position, &existing.CreatedAt, &existing.UpdatedAt)
 
-	var existingCategory models.Category
-	err = initializers.CategoryCollection().FindOne(c.Context(), filter).Decode(&existingCategory)
-	if err == mongo.ErrNoDocuments {
+	if err == pgx.ErrNoRows {
 		logger.LogError("Category not found", err)
 		return utils.SendResponse(c, false, utils.CategoryNotFound, nil, fiber.StatusNotFound)
 	} else if err != nil {
@@ -114,20 +98,25 @@ func UpdateCategory(c *fiber.Ctx) error {
 		return utils.SendResponse(c, false, utils.CategoryError, nil, fiber.StatusInternalServerError)
 	}
 
-	updates := bson.M{}
+	name := existing.Name
 	if category.Name != "" {
-		updates["name"] = category.Name
+		name = category.Name
 	}
+	imageUrl := existing.ImageUrl
 	if category.ImageUrl != "" {
-		updates["imageUrl"] = category.ImageUrl
+		imageUrl = category.ImageUrl
 	}
+	position := existing.Position
 	if category.Position != 0 {
-		updates["position"] = category.Position
+		position = category.Position
 	}
-	updates["isActive"] = category.IsActive
-	updates["updatedAt"] = time.Now().UnixMilli()
+	updatedAt := time.Now().UnixMilli()
 
-	_, err = initializers.CategoryCollection().UpdateOne(c.Context(), filter, bson.M{"$set": updates})
+	_, err = pool.Exec(c.Context(),
+		`UPDATE categories SET name = $1, image_url = $2, position = $3, is_active = $4, updated_at = $5
+		 WHERE id = $6 AND vendor_id = $7`,
+		name, imageUrl, position, category.IsActive, updatedAt, categoryId, vendorId,
+	)
 	if err != nil {
 		logger.LogError("Error updating category", err)
 		return utils.SendResponse(c, false, utils.CategoryError, nil, fiber.StatusInternalServerError)
@@ -145,31 +134,38 @@ func GetCategory(c *fiber.Ctx) error {
 		return utils.SendResponse(c, false, utils.UnauthorizedAccess, nil, fiber.StatusBadRequest)
 	}
 
-	var categories []models.Category
-	filter := bson.M{"vendorId": vendorId}
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, utils.CategoryError, nil, fiber.StatusInternalServerError)
+	}
 
-	// Query the category collection
-	cursor, err := initializers.CategoryCollection().Find(c.Context(), filter)
+	rows, err := pool.Query(c.Context(),
+		`SELECT id, vendor_id, name, image_url, product_count, is_active, position, created_at, updated_at
+		 FROM categories WHERE vendor_id = $1 ORDER BY position ASC`,
+		vendorId,
+	)
 	if err != nil {
 		logger.LogError("Error fetching categories", err)
 		return utils.SendResponse(c, false, utils.CategoryError, nil, fiber.StatusInternalServerError)
 	}
-	defer cursor.Close(c.Context())
+	defer rows.Close()
 
-	// Decode the cursor into the categories slice
-	if err := cursor.All(c.Context(), &categories); err != nil {
-		logger.LogError("Error processing categories data", err)
-		return utils.SendResponse(c, false, utils.CategoryError, nil, fiber.StatusInternalServerError)
+	var categories []models.Category
+	for rows.Next() {
+		var cat models.Category
+		if err := rows.Scan(&cat.ID, &cat.VendorID, &cat.Name, &cat.ImageUrl, &cat.ProductCount, &cat.IsActive, &cat.Position, &cat.CreatedAt, &cat.UpdatedAt); err != nil {
+			logger.LogError("Error processing categories data", err)
+			return utils.SendResponse(c, false, utils.CategoryError, nil, fiber.StatusInternalServerError)
+		}
+		categories = append(categories, cat)
 	}
 
-	// Check if there are no categories
 	if len(categories) == 0 {
 		logger.LogInfo("No categories found")
 		return utils.SendResponse(c, false, utils.CategoryNotFound, nil, fiber.StatusNoContent)
 	}
 
 	logger.LogInfo("Categories fetched successfully", map[string]interface{}{"count": len(categories)})
-
 	return utils.SendResponse(c, true, utils.CategoryFetchSuccess, categories, fiber.StatusOK)
 }
 
@@ -187,25 +183,18 @@ func DeleteCategory(c *fiber.Ctx) error {
 		return utils.SendResponse(c, false, utils.UnauthorizedAccess, nil, fiber.StatusBadRequest)
 	}
 
-	// Check if the category exists and belongs to the vendor
-	objID, err := primitive.ObjectIDFromHex(categoryId)
-	if err != nil {
-		logger.LogError("Invalid category ID format", err)
-		return utils.SendResponse(c, false, utils.InvalidInputFormat, nil, fiber.StatusBadRequest)
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, utils.CategoryError, nil, fiber.StatusInternalServerError)
 	}
 
-	filter := bson.M{
-		"_id":      objID,
-		"vendorId": vendorId,
-	}
-
-	result, err := initializers.CategoryCollection().DeleteOne(c.Context(), filter)
+	tag, err := pool.Exec(c.Context(), `DELETE FROM categories WHERE id = $1 AND vendor_id = $2`, categoryId, vendorId)
 	if err != nil {
 		logger.LogError("Error deleting category", err)
 		return utils.SendResponse(c, false, utils.CategoryError, nil, fiber.StatusInternalServerError)
 	}
 
-	if result.DeletedCount == 0 {
+	if tag.RowsAffected() == 0 {
 		logger.LogError("Category not found or not authorized", nil)
 		return utils.SendResponse(c, false, utils.CategoryNotFound, nil, fiber.StatusNotFound)
 	}

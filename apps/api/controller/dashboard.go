@@ -1,15 +1,15 @@
 package controller
 
 import (
+	"encoding/json"
 	"time"
 
+	"github.com/dukannwalaa/customer-api/db"
 	"github.com/dukannwalaa/customer-api/initializers"
 	"github.com/dukannwalaa/customer-api/logger"
 	"github.com/dukannwalaa/customer-api/models"
 	"github.com/dukannwalaa/customer-api/utils"
 	"github.com/gofiber/fiber/v2"
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // CreateDashboard handles the creation of a new dashboard entry
@@ -21,21 +21,30 @@ func CreateDashboard(c *fiber.Ctx) error {
 	}
 
 	var dashboard models.Dashboard
-
-	// Parse the request body
 	if err := c.BodyParser(&dashboard); err != nil {
 		logger.LogError("Invalid input format", err)
 		return utils.SendResponse(c, false, utils.InvalidInputFormat, nil, fiber.StatusBadRequest)
 	}
 
-	// Set timestamps and vendor ID
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, utils.DashboardError, nil, fiber.StatusInternalServerError)
+	}
+
 	now := time.Now().UnixMilli()
+	dashboard.ID = initializers.NewID()
 	dashboard.CreatedAt = now
 	dashboard.UpdatedAt = now
 	dashboard.VendorID = vendorId
 
-	// Create new dashboard entry
-	_, err = initializers.DashboardCollection().InsertOne(c.Context(), dashboard)
+	_, err = pool.Exec(c.Context(),
+		`INSERT INTO dashboards (id, title, vendor_id, products, metadata, created_at, updated_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		dashboard.ID, dashboard.Title, dashboard.VendorID,
+		db.MarshalJSON(dashboard.Products, "[]"),
+		db.MarshalJSON(dashboard.Metadata, "{}"),
+		dashboard.CreatedAt, dashboard.UpdatedAt,
+	)
 	if err != nil {
 		logger.LogError("Error creating dashboard", err)
 		return utils.SendResponse(c, false, utils.DashboardError, nil, fiber.StatusInternalServerError)
@@ -47,33 +56,27 @@ func CreateDashboard(c *fiber.Ctx) error {
 
 // UpdateDashboard handles updating an existing dashboard entry
 func UpdateDashboard(c *fiber.Ctx) error {
-
 	var dashboard models.Dashboard
-
-	// Parse the request body
 	if err := c.BodyParser(&dashboard); err != nil {
 		logger.LogError("Invalid input format", err)
 		return utils.SendResponse(c, false, utils.InvalidInputFormat, nil, fiber.StatusBadRequest)
 	}
+
 	vendorId, err := utils.GetUserIdFromToken(c)
 	if err != nil {
 		logger.LogError("Vendor ID not found", err)
 		return utils.SendResponse(c, false, utils.UnauthorizedAccess, nil, fiber.StatusUnauthorized)
 	}
 
-	objID, _ := primitive.ObjectIDFromHex(dashboard.ID)
-	filter := bson.M{
-		"_id":      objID,
-		"vendorId": vendorId,
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, utils.DashboardError, nil, fiber.StatusInternalServerError)
 	}
 
-	// Update the dashboard
-	updateFields := bson.M{"$set": bson.M{
-		"title":     dashboard.Title,
-		"products":  dashboard.Products,
-		"updatedAt": time.Now().UnixMilli(),
-	}}
-	_, err = initializers.DashboardCollection().UpdateOne(c.Context(), filter, updateFields)
+	_, err = pool.Exec(c.Context(),
+		`UPDATE dashboards SET title = $1, products = $2, updated_at = $3 WHERE id = $4 AND vendor_id = $5`,
+		dashboard.Title, db.MarshalJSON(dashboard.Products, "[]"), time.Now().UnixMilli(), dashboard.ID, vendorId,
+	)
 	if err != nil {
 		logger.LogError("Error updating dashboard", err)
 		return utils.SendResponse(c, false, utils.DashboardError, nil, fiber.StatusInternalServerError)
@@ -91,50 +94,56 @@ func GetDashboard(c *fiber.Ctx) error {
 		return utils.SendResponse(c, false, utils.UnauthorizedAccess, nil, fiber.StatusBadRequest)
 	}
 
-	var dashboards []models.Dashboard
-	filter := bson.M{"vendorId": vendorId}
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, utils.DashboardError, nil, fiber.StatusInternalServerError)
+	}
 
-	// Query the dashboards collection
-	cursor, err := initializers.DashboardCollection().Find(c.Context(), filter)
+	rows, err := pool.Query(c.Context(),
+		`SELECT id, title, vendor_id, products, metadata, created_at, updated_at FROM dashboards WHERE vendor_id = $1`,
+		vendorId,
+	)
 	if err != nil {
 		logger.LogError("Error fetching dashboards", err)
 		return utils.SendResponse(c, false, utils.DashboardError, nil, fiber.StatusInternalServerError)
 	}
-	defer cursor.Close(c.Context())
+	defer rows.Close()
 
-	// Decode the cursor into the dashboards slice
-	if err := cursor.All(c.Context(), &dashboards); err != nil {
-		logger.LogError("Error processing dashboards data", err)
-		return utils.SendResponse(c, false, utils.DashboardError, nil, fiber.StatusInternalServerError)
+	var dashboards []models.Dashboard
+	for rows.Next() {
+		var d models.Dashboard
+		var prodJSON, metaJSON []byte
+		if err := rows.Scan(&d.ID, &d.Title, &d.VendorID, &prodJSON, &metaJSON, &d.CreatedAt, &d.UpdatedAt); err != nil {
+			logger.LogError("Error processing dashboards data", err)
+			return utils.SendResponse(c, false, utils.DashboardError, nil, fiber.StatusInternalServerError)
+		}
+		_ = json.Unmarshal(prodJSON, &d.Products)
+		_ = json.Unmarshal(metaJSON, &d.Metadata)
+		dashboards = append(dashboards, d)
 	}
 
-	// Check if there are no dashboards
 	if len(dashboards) == 0 {
 		logger.LogInfo("No dashboards found")
 		return utils.SendResponse(c, false, utils.DashboardNotFound, []models.Dashboard{}, fiber.StatusOK)
 	}
 
-	logger.LogInfo("Dashboards fetched successfully", map[string]interface{}{
-		"count": len(dashboards),
-	})
-
-	//remove products from dashboard which are not active
-	for i, dashboard := range dashboards {
-		var products []models.DashboardProduct
-		for _, product := range dashboard.Products {
+	for i, d := range dashboards {
+		var active []models.DashboardProduct
+		for _, product := range d.Products {
 			if product.IsActive {
-				products = append(products, product)
+				active = append(active, product)
 			}
 		}
-		dashboards[i].Products = products
+		dashboards[i].Products = active
 	}
 
+	logger.LogInfo("Dashboards fetched successfully", map[string]interface{}{"count": len(dashboards)})
 	return utils.SendResponse(c, true, utils.DashboardFetchSuccess, dashboards, fiber.StatusOK)
 }
 
-// DeleteDashboard deletes a dashboard by vendor ID
+// DeleteDashboard deletes a dashboard by ID
 func DeleteDashboard(c *fiber.Ctx) error {
-	dashbboardId := c.Params("dashbboardId")
+	dashboardId := c.Params("dashbboardId")
 
 	vendorId, err := utils.GetUserIdFromToken(c)
 	if err != nil {
@@ -142,19 +151,18 @@ func DeleteDashboard(c *fiber.Ctx) error {
 		return utils.SendResponse(c, false, utils.UnauthorizedAccess, nil, fiber.StatusUnauthorized)
 	}
 
-	objID, _ := primitive.ObjectIDFromHex(dashbboardId)
-	filter := bson.M{
-		"_id":      objID,
-		"vendorId": vendorId,
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, utils.DashboardError, nil, fiber.StatusInternalServerError)
 	}
 
-	result, err := initializers.DashboardCollection().DeleteOne(c.Context(), filter)
+	tag, err := pool.Exec(c.Context(), `DELETE FROM dashboards WHERE id = $1 AND vendor_id = $2`, dashboardId, vendorId)
 	if err != nil {
 		logger.LogError("Error deleting dashboard", err)
 		return utils.SendResponse(c, false, utils.DashboardError, nil, fiber.StatusInternalServerError)
 	}
 
-	if result.DeletedCount == 0 {
+	if tag.RowsAffected() == 0 {
 		logger.LogError("Dashboard not found", nil)
 		return utils.SendResponse(c, false, utils.DashboardNotFound, nil, fiber.StatusNotFound)
 	}

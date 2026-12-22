@@ -7,31 +7,27 @@ import (
 	"github.com/dukannwalaa/customer-api/initializers"
 	"github.com/dukannwalaa/customer-api/logger"
 	"github.com/dukannwalaa/customer-api/models"
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 func AddCommission(order models.Order, vendor models.Vendor) error {
-	var commissionAmount = order.TotalAmount * getVendorCommissionPercentage(vendor)
-	balanceAmount := vendor.BalanceAmount
-
-	vendor.BalanceAmount = balanceAmount + commissionAmount + vendor.PlatformFee
+	pool := initializers.GetDB()
+	if pool == nil {
+		return fmt.Errorf("database not initialized")
+	}
+	commissionAmount := order.TotalAmount * getVendorCommissionPercentage(vendor)
+	vendor.BalanceAmount = vendor.BalanceAmount + commissionAmount + vendor.PlatformFee
 	logger.LogInfo("Vendor balance updated", map[string]interface{}{"balanceAmount": vendor.BalanceAmount})
-	ctx := context.Background()
-	obj, _ := primitive.ObjectIDFromHex(vendor.ID)
-	filter := bson.M{"_id": obj}
-	update := bson.M{"$set": bson.M{"balanceAmount": vendor.BalanceAmount}}
-	result, err := initializers.VendorCollection().UpdateOne(ctx, filter, update)
+
+	tag, err := pool.Exec(context.Background(), `UPDATE vendors SET balance_amount = $1 WHERE id = $2`, vendor.BalanceAmount, vendor.ID)
 	if err != nil {
 		logger.LogError("Failed to update vendor balance", err)
 		return err
 	}
-	if result.MatchedCount == 0 {
+	if tag.RowsAffected() == 0 {
 		logger.LogError("No vendor found with the given ID", nil)
 		return fmt.Errorf("no vendor found with the given ID")
 	}
-
-	return err
+	return nil
 }
 
 func getVendorCommissionPercentage(vendor models.Vendor) float64 {

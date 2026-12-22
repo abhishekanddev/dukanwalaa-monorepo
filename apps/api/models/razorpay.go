@@ -1,15 +1,11 @@
 package models
 
-import (
-	"go.mongodb.org/mongo-driver/bson/primitive"
-)
-
 type RazorpayWebhook struct {
-	ID              primitive.ObjectID `bson:"_id,omitempty"`
-	EventType       string             `bson:"event_type,omitempty"`
-	Payload         string             `bson:"payload,omitempty"`
-	RazorpayOrderID string             `bson:"razorpay_order_id,omitempty"`
-	ProcessedStatus string             `bson:"processed_status,omitempty"` // Processed, Pending
-	CreatedAt       int64              `bson:"created_at,omitempty"`
-	UpdatedAt       int64              `bson:"updated_at,omitempty"`
+	ID              string `json:"id,omitempty"`
+	EventType       string `json:"eventType,omitempty"`
+	Payload         string `json:"payload,omitempty"`
+	RazorpayOrderID string `json:"razorpayOrderId,omitempty"`
+	ProcessedStatus string `json:"processedStatus,omitempty"`
+	CreatedAt       int64  `json:"createdAt,omitempty"`
+	UpdatedAt       int64  `json:"updatedAt,omitempty"`
 }

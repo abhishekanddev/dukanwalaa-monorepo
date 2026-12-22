@@ -6,7 +6,6 @@ import (
 
 	"github.com/dukannwalaa/customer-api/initializers"
 	"github.com/gofiber/fiber/v2"
-	"go.mongodb.org/mongo-driver/bson"
 )
 
 // Basic health check
@@ -17,7 +16,7 @@ func HealthCheck(c *fiber.Ctx) error {
 	})
 }
 
-// Detailed health check that verifies database and Firebase connections
+// Detailed health check that verifies PostgreSQL and Firebase connections
 func DetailedHealthCheck(c *fiber.Ctx) error {
 	health := fiber.Map{
 		"status":    "healthy",
@@ -27,32 +26,26 @@ func DetailedHealthCheck(c *fiber.Ctx) error {
 
 	services := make(map[string]interface{})
 
-	// Check MongoDB connection
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	mongoStatus := "healthy"
-	mongoError := ""
+	dbStatus := "healthy"
+	dbError := ""
 
-	// Ping MongoDB
-	mongoClient := initializers.InitMongoDB()
-	if mongoClient == nil {
-		mongoStatus = "unhealthy"
-		mongoError = "MongoDB client not initialized (check MONGO_URI / network connectivity)"
-	} else {
-		err := mongoClient.Database("dw-database").RunCommand(ctx, bson.D{{Key: "ping", Value: 1}}).Err()
-		if err != nil {
-			mongoStatus = "unhealthy"
-			mongoError = err.Error()
-		}
+	pool := initializers.InitPostgres()
+	if pool == nil {
+		dbStatus = "unhealthy"
+		dbError = "PostgreSQL pool not initialized (check DATABASE_URL / POSTGRES_URL)"
+	} else if err := pool.Ping(ctx); err != nil {
+		dbStatus = "unhealthy"
+		dbError = err.Error()
 	}
 
-	services["mongodb"] = fiber.Map{
-		"status": mongoStatus,
-		"error":  mongoError,
+	services["postgres"] = fiber.Map{
+		"status": dbStatus,
+		"error":  dbError,
 	}
 
-	// Check Firebase connection
 	firebaseStatus := "healthy"
 	firebaseError := ""
 
@@ -66,13 +59,10 @@ func DetailedHealthCheck(c *fiber.Ctx) error {
 		"error":  firebaseError,
 	}
 
-	// Add uptime
 	services["uptime"] = time.Since(time.Now()).String()
-
 	health["services"] = services
 
-	// Determine overall status
-	if mongoStatus == "unhealthy" || firebaseStatus == "unhealthy" {
+	if dbStatus == "unhealthy" || firebaseStatus == "unhealthy" {
 		health["status"] = "unhealthy"
 		return c.Status(fiber.StatusServiceUnavailable).JSON(health)
 	}

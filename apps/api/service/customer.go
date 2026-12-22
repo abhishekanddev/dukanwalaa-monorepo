@@ -2,32 +2,40 @@ package service
 
 import (
 	"context"
+	"fmt"
 
+	"github.com/dukannwalaa/customer-api/db"
 	"github.com/dukannwalaa/customer-api/initializers"
 	"github.com/dukannwalaa/customer-api/models"
-	"go.mongodb.org/mongo-driver/bson"
 )
 
 func GetCustomersByPostalCode(ctx context.Context, postalCode string) ([]models.Customer, error) {
-	var customers []models.Customer
-
-	filter := bson.M{
-		"address_list.postalCode": postalCode,
+	pool := initializers.GetDB()
+	if pool == nil {
+		return nil, fmt.Errorf("database not initialized")
 	}
 
-	cursor, err := initializers.CustomerData().Find(ctx, filter)
+	query := `SELECT ` + db.CustomerColumns + ` FROM customers
+		WHERE EXISTS (
+			SELECT 1 FROM jsonb_array_elements(address_list) AS addr
+			WHERE addr->>'postalCode' = $1
+		)
+		OR EXISTS (
+			SELECT 1 FROM addresses a WHERE a.customer_id = customers.id AND a.postal_code = $1
+		)`
+	rows, err := pool.Query(ctx, query, postalCode)
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer rows.Close()
 
-	for cursor.Next(ctx) {
-		var customer models.Customer
-		if err := cursor.Decode(&customer); err != nil {
+	var customers []models.Customer
+	for rows.Next() {
+		c, err := db.ScanCustomer(rows)
+		if err != nil {
 			continue
 		}
-		customers = append(customers, customer)
+		customers = append(customers, c)
 	}
-
-	return customers, nil
+	return customers, rows.Err()
 }

@@ -2,39 +2,40 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/dukannwalaa/customer-api/db"
 	"github.com/dukannwalaa/customer-api/initializers"
 	"github.com/dukannwalaa/customer-api/logger"
 	"github.com/dukannwalaa/customer-api/models"
 	"github.com/dukannwalaa/customer-api/service"
 	"github.com/dukannwalaa/customer-api/utils"
 	"github.com/gofiber/fiber/v2"
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/bson/primitive"
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
+	"github.com/jackc/pgx/v5"
 )
 
 // GetProductByID retrieves a product by its ID
 func GetProductByID(c *fiber.Ctx) error {
 	productID := c.Params("productId")
-
-	objectID, err := primitive.ObjectIDFromHex(productID)
-	if err != nil {
-		logger.LogError("Invalid product ID format", err)
+	if productID == "" {
 		return utils.SendResponse(c, false, "Invalid product ID format", nil, http.StatusBadRequest)
 	}
 
-	var product models.Product
-	err = initializers.ProductCollection().FindOne(c.Context(), bson.M{"_id": objectID}).Decode(&product)
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, "Database not initialized", nil, http.StatusInternalServerError)
+	}
+
+	product, err := db.ScanProduct(pool.QueryRow(c.Context(), `SELECT `+db.ProductColumns+` FROM products WHERE id = $1`, productID))
 	if err != nil {
-		if err == mongo.ErrNoDocuments {
-			logger.LogInfo("Product not found", map[string]interface{}{"productId": err})
+		if errors.Is(err, pgx.ErrNoRows) {
+			logger.LogInfo("Product not found", map[string]interface{}{"productId": productID})
 			return utils.SendResponse(c, false, "Product not found", nil, fiber.StatusNoContent)
 		}
 		logger.LogError("Error fetching product", err)
@@ -50,33 +51,34 @@ func GetProductsByIDs(c *fiber.Ctx) error {
 	var request struct {
 		ProductIDs []string `json:"productIds" binding:"required"`
 	}
-
 	if err := c.BodyParser(&request); err != nil {
 		logger.LogError("Invalid input format", err)
 		return utils.SendResponse(c, false, "Invalid input format", nil, http.StatusBadRequest)
 	}
-
-	var objectIDs []primitive.ObjectID
-	for _, id := range request.ProductIDs {
-		objectID, err := primitive.ObjectIDFromHex(id)
-		if err != nil {
-			logger.LogError("Invalid product ID format", err)
-			return utils.SendResponse(c, false, "Invalid product ID format", nil, http.StatusBadRequest)
-		}
-		objectIDs = append(objectIDs, objectID)
+	if len(request.ProductIDs) == 0 {
+		return utils.SendResponse(c, false, "No products found", nil, http.StatusOK)
 	}
 
-	var products []models.Product
-	cursor, err := initializers.ProductCollection().Find(c.Context(), bson.M{"_id": bson.M{"$in": objectIDs}})
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, "Database not initialized", nil, http.StatusInternalServerError)
+	}
+
+	rows, err := pool.Query(c.Context(), `SELECT `+db.ProductColumns+` FROM products WHERE id = ANY($1)`, request.ProductIDs)
 	if err != nil {
 		logger.LogError("Error fetching products", err)
 		return utils.SendResponse(c, false, "Error fetching products", nil, http.StatusInternalServerError)
 	}
-	defer cursor.Close(c.Context())
+	defer rows.Close()
 
-	if err = cursor.All(c.Context(), &products); err != nil {
-		logger.LogError("Error processing products data", err)
-		return utils.SendResponse(c, false, "Error processing products data", nil, http.StatusInternalServerError)
+	var products []models.Product
+	for rows.Next() {
+		p, err := db.ScanProduct(rows)
+		if err != nil {
+			logger.LogError("Error processing products data", err)
+			return utils.SendResponse(c, false, "Error processing products data", nil, http.StatusInternalServerError)
+		}
+		products = append(products, p)
 	}
 
 	if len(products) == 0 {
@@ -84,7 +86,6 @@ func GetProductsByIDs(c *fiber.Ctx) error {
 		return utils.SendResponse(c, false, "No products found", nil, http.StatusOK)
 	}
 
-	logger.LogInfo("Products fetched successfully")
 	return utils.SendResponse(c, true, "Products fetched successfully", products, http.StatusOK)
 }
 
@@ -97,18 +98,29 @@ func SearchProductsByName(c *fiber.Ctx) error {
 		return utils.SendResponse(c, false, "Name and Vendor Id is required", nil, http.StatusBadRequest)
 	}
 
-	filter := bson.M{"name": bson.M{"$regex": name, "$options": "i"}, "vendorId": vendorId}
-	var products []models.Product
-	cursor, err := initializers.ProductCollection().Find(c.Context(), filter)
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, "Database not initialized", nil, http.StatusInternalServerError)
+	}
+
+	rows, err := pool.Query(c.Context(),
+		`SELECT `+db.ProductColumns+` FROM products WHERE vendor_id = $1 AND name ILIKE $2`,
+		vendorId, "%"+name+"%",
+	)
 	if err != nil {
 		logger.LogError("Error fetching products by name", err)
 		return utils.SendResponse(c, false, "Error fetching products by name", nil, http.StatusBadRequest)
 	}
-	defer cursor.Close(c.Context())
+	defer rows.Close()
 
-	if err := cursor.All(c.Context(), &products); err != nil {
-		logger.LogError("Error processing products data", err)
-		return utils.SendResponse(c, false, "Error processing products data", nil, http.StatusBadRequest)
+	var products []models.Product
+	for rows.Next() {
+		p, err := db.ScanProduct(rows)
+		if err != nil {
+			logger.LogError("Error processing products data", err)
+			return utils.SendResponse(c, false, "Error processing products data", nil, http.StatusBadRequest)
+		}
+		products = append(products, p)
 	}
 
 	if len(products) == 0 {
@@ -116,7 +128,6 @@ func SearchProductsByName(c *fiber.Ctx) error {
 		return utils.SendResponse(c, false, "No products found", nil, fiber.StatusNoContent)
 	}
 
-	logger.LogInfo("Products fetched successfully by name", map[string]interface{}{"name": name})
 	return utils.SendResponse(c, true, "Products fetched successfully", products, http.StatusOK)
 }
 
@@ -127,81 +138,81 @@ func CreateProduct(c *fiber.Ctx) error {
 		logger.LogError("Vendor Id not find", err)
 		return utils.SendResponse(c, false, "unable to find userid", nil, fiber.StatusBadRequest)
 	}
+
 	var product models.Product
 	if err := c.BodyParser(&product); err != nil {
 		logger.LogError("Invalid input format", err)
 		return utils.SendResponse(c, false, "Invalid input format", nil, http.StatusBadRequest)
 	}
 
-	// Set the creation and update timestamps for the product
-	product.CreatedAt = time.Now().UnixMilli()
-	product.UpdatedAt = time.Now().UnixMilli()
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, "Database not initialized", nil, http.StatusInternalServerError)
+	}
 
-	// Set the mainImageUrl to the first image in the images array
+	product.ID = initializers.NewID()
+	product.CreatedAt = time.Now().UnixMilli()
+	product.UpdatedAt = product.CreatedAt
 	if len(product.Images) > 0 {
 		product.MainImageURL = product.Images[0]
 	}
-
-	// Generate a unique SKU for the product only if it is not provided
 	if product.SKU == "" {
 		product.SKU = utils.GenerateSKU(product)
 	}
 	product.IsActive = true
 	product.VendorId = vendorId
 
-	// 🆕 Ensure attributes map exists
 	if product.Attributes == nil {
 		product.Attributes = make(map[string]string)
 	}
-
-	// 🆕 Add Return Policy if missing
 	if _, exists := product.Attributes["Return Policy"]; !exists {
 		product.Attributes["Return Policy"] = "This item is eligible for return within 24 hours of delivery in case of damage, defect, or incorrect item. Item must be sealed/unopened/unused and in original condition."
 	}
-
-	// 🆕 Add Disclaimer if missing
 	if _, exists := product.Attributes["Disclaimer"]; !exists {
 		product.Attributes["Disclaimer"] = "Product images are for illustration purposes only; actual product may vary. Prices, availability, and offers are subject to change without prior notice. Always check packaging and expiry date before use."
 	}
 
-
-	// Insert the product into the database
-	result, err := initializers.ProductCollection().InsertOne(c.Context(), product)
-	if err != nil {
+	if err := insertProductRow(c.Context(), product); err != nil {
 		logger.LogError("Error creating product", err)
 		return utils.SendResponse(c, false, "Error creating product", nil, http.StatusInternalServerError)
 	}
 
-	// Get the inserted product's ObjectID and update the product's ID field
-	if objectID, ok := result.InsertedID.(primitive.ObjectID); ok {
-		product.ID = objectID.Hex()
-	}
-
-	// Filter non-empty fields before sending the response (optional)
 	filteredProduct, err := service.FilterNonEmptyFields(product)
 	if err != nil {
 		logger.LogError("Error filtering product fields", err)
 		return utils.SendResponse(c, false, "Error processing product data", nil, http.StatusInternalServerError)
 	}
 
-	// Log the successful creation of the product
 	logger.LogInfo("Product created successfully", map[string]interface{}{"product": product})
-
-	// Send a success response with the created product data
 	return utils.SendResponse(c, true, "Product created successfully", filteredProduct, http.StatusCreated)
+}
+
+func insertProductRow(ctx context.Context, product models.Product) error {
+	pool := initializers.GetDB()
+	if pool == nil {
+		return fmt.Errorf("database not initialized")
+	}
+	_, err := pool.Exec(ctx,
+		`INSERT INTO products (
+			id, vendor_id, sku, name, description, category_ids, price, discount_price, stock,
+			images, main_image_url, is_active, tax_rate, unit, product_type, attributes, created_at, updated_at
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+		product.ID, product.VendorId, product.SKU, product.Name, product.Description,
+		db.MarshalJSON(product.CategoryIDs, "[]"), product.Price, product.DiscountPrice, product.Stock,
+		db.MarshalJSON(product.Images, "[]"), product.MainImageURL, product.IsActive, product.TaxRate,
+		product.Unit, product.ProductType, db.MarshalJSON(product.Attributes, "{}"), product.CreatedAt, product.UpdatedAt,
+	)
+	return err
 }
 
 // AddBulkProduct creates multiple new products in the database
 func AddBulkProduct(c *fiber.Ctx) error {
-
-	// Get Vendor ID from token
 	vendorId, err := utils.GetUserIdFromToken(c)
 	if err != nil {
 		logger.LogError("Vendor ID not found", err)
 		return utils.SendResponse(c, false, "Unable to find vendor ID", nil, fiber.StatusBadRequest)
 	}
 
-	// Parse request body into products slice
 	var products []models.Product
 	if err := c.BodyParser(&products); err != nil {
 		logger.LogError("Invalid input format", err)
@@ -209,39 +220,27 @@ func AddBulkProduct(c *fiber.Ctx) error {
 	}
 
 	var insertedProducts []models.Product
-
 	for _, product := range products {
-		// Validate required fields
 		if product.Name == "" || product.Price == "" || len(product.Images) == 0 {
 			logger.LogError("Missing required product fields", nil)
 			return utils.SendResponse(c, false, "Missing required product fields", nil, http.StatusBadRequest)
 		}
 
 		product.VendorId = vendorId
-		// Remove the ID field to allow MongoDB to auto-generate it
-		product.ID = ""
-
-		// Generate a unique SKU for the product if it is not provided
+		product.ID = initializers.NewID()
 		if product.SKU == "" {
 			product.SKU = utils.GenerateSKU(product)
 		}
-
-		// Set the creation and update timestamps for the product
+		if product.MainImageURL == "" && len(product.Images) > 0 {
+			product.MainImageURL = product.Images[0]
+		}
 		product.CreatedAt = time.Now().UnixMilli()
-		product.UpdatedAt = time.Now().UnixMilli()
+		product.UpdatedAt = product.CreatedAt
 
-		// Insert the product into the database
-		result, err := initializers.ProductCollection().InsertOne(c.Context(), product)
-		if err != nil {
+		if err := insertProductRow(c.Context(), product); err != nil {
 			logger.LogError("Error creating product", err)
 			return utils.SendResponse(c, false, "Error creating product", nil, http.StatusInternalServerError)
 		}
-
-		// Get the inserted product's ObjectID and update the product's ID field
-		if objectID, ok := result.InsertedID.(primitive.ObjectID); ok {
-			product.ID = objectID.Hex()
-		}
-
 		insertedProducts = append(insertedProducts, product)
 	}
 
@@ -251,136 +250,171 @@ func AddBulkProduct(c *fiber.Ctx) error {
 
 // UpdateProduct updates an existing product
 func UpdateProduct(c *fiber.Ctx) error {
-	// Extract vendor ID from the token
 	vendorId, tokenError := utils.GetUserIdFromToken(c)
 	if tokenError != nil || vendorId == "" {
 		logger.LogInfo("Unauthorized access: Invalid token")
 		return utils.SendResponse(c, false, "Unauthorized access", nil, fiber.StatusUnauthorized)
 	}
 
-	// Parse the incoming product data
 	var updatedProduct models.Product
 	if err := c.BodyParser(&updatedProduct); err != nil {
 		logger.LogError("Invalid input format", err)
 		return utils.SendResponse(c, false, "Invalid input format", nil, http.StatusBadRequest)
 	}
 
-	// Validate required fields
 	if updatedProduct.Name == "" || updatedProduct.Price == "" || updatedProduct.DiscountPrice == "" || updatedProduct.Description == "" || updatedProduct.Unit == "" ||
 		len(updatedProduct.Images) == 0 || len(updatedProduct.CategoryIDs) == 0 {
-		logger.LogInfo("Validation failed for product update", map[string]interface{}{
-			"name":  updatedProduct.Name,
-			"price": updatedProduct.Price,
-		})
 		return utils.SendResponse(c, false, "Please fill all required details", nil, http.StatusBadRequest)
 	}
 
-	// Set update timestamp
-	updatedProduct.UpdatedAt = time.Now().UnixMilli()
-
-	// Ensure immutable fields are not updated
-	objectID, _ := primitive.ObjectIDFromHex(updatedProduct.ID)
-	immutableFields := bson.M{
-		"_id":      objectID,
-		"vendorId": vendorId,
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, "Database not initialized", nil, http.StatusInternalServerError)
 	}
-	updateFields := bson.M{"$set": bson.M{
-		"name":          updatedProduct.Name,
-		"description":   updatedProduct.Description,
-		"categoryIds":   updatedProduct.CategoryIDs,
-		"price":         updatedProduct.Price,
-		"discountPrice": updatedProduct.DiscountPrice,
-		"stock":         updatedProduct.Stock,
-		"images":        updatedProduct.Images,
-		"taxRate":       updatedProduct.TaxRate,
-		"updatedAt":     updatedProduct.UpdatedAt,
-		"attributes":    updatedProduct.Attributes,
-		"mainImageUrl":  updatedProduct.Images[0],
-		"unit":          updatedProduct.Unit,
-	}}
 
-	// Perform the update operation
-	result, err := initializers.ProductCollection().UpdateOne(
-		c.Context(),
-		immutableFields,
-		updateFields,
+	updatedProduct.UpdatedAt = time.Now().UnixMilli()
+	updatedProduct.MainImageURL = updatedProduct.Images[0]
+
+	tag, err := pool.Exec(c.Context(),
+		`UPDATE products SET
+			name = $1, description = $2, category_ids = $3, price = $4, discount_price = $5,
+			stock = $6, images = $7, tax_rate = $8, updated_at = $9, attributes = $10,
+			main_image_url = $11, unit = $12
+		 WHERE id = $13 AND vendor_id = $14`,
+		updatedProduct.Name, updatedProduct.Description, db.MarshalJSON(updatedProduct.CategoryIDs, "[]"),
+		updatedProduct.Price, updatedProduct.DiscountPrice, updatedProduct.Stock,
+		db.MarshalJSON(updatedProduct.Images, "[]"), updatedProduct.TaxRate, updatedProduct.UpdatedAt,
+		db.MarshalJSON(updatedProduct.Attributes, "{}"), updatedProduct.MainImageURL, updatedProduct.Unit,
+		updatedProduct.ID, vendorId,
 	)
 	if err != nil {
 		logger.LogError("Error updating product", err)
 		return utils.SendResponse(c, false, "Error updating product", nil, http.StatusInternalServerError)
 	}
-
-	// Check if any document was actually modified
-	if result.ModifiedCount == 0 {
-		logger.LogInfo("Unauthorized or no product found", map[string]interface{}{
-
-			"vendorId": vendorId,
-		})
+	if tag.RowsAffected() == 0 {
 		return utils.SendResponse(c, false, "Product not found or you don't have permission to update it", nil, http.StatusUnauthorized)
 	}
 
-	logger.LogInfo("Product updated successfully", map[string]interface{}{"vendorId": vendorId})
-
-	//Update Dashboard Products
 	syncDashboardProducts(updatedProduct)
-
-	// Send a success response with the updated product data
 	return utils.SendResponse(c, true, "Product updated successfully", updatedProduct, http.StatusOK)
 }
 
 func syncDashboardProducts(updatedProduct models.Product) {
-	// Get the current user's dashboard products collection
-	dashboardProducts := initializers.DashboardCollection()
-	// Filter the products to only include the updated product
-	filter := bson.M{"products._id": updatedProduct.ID}
-	// Prepare the update operation to set the updated product
-	update := bson.M{
-		"$set": bson.M{
-			"products.$.name":          updatedProduct.Name,
-			"products.$.description":   updatedProduct.Description,
-			"products.$.price":         updatedProduct.Price,
-			"products.$.discountPrice": updatedProduct.DiscountPrice,
-			"products.$.stock":         updatedProduct.Stock,
-			"products.$.mainImageUrl":  updatedProduct.Images[0],
-			"products.$.taxRate":       updatedProduct.TaxRate,
-			"products.$.updatedAt":     updatedProduct.UpdatedAt, // Moved inside
-			"products.$.isActive":      updatedProduct.IsActive,
-			"products.$.unit":          updatedProduct.Unit,
-			"products.$.productType":   updatedProduct.ProductType,
-		},
+	pool := initializers.GetDB()
+	if pool == nil {
+		return
+	}
+	ctx := context.Background()
+
+	rows, err := pool.Query(ctx, `SELECT id, products FROM dashboards`)
+	if err != nil {
+		logger.LogError("Error querying dashboards for product sync", err)
+		return
+	}
+	defer rows.Close()
+
+	type dashRow struct {
+		id       string
+		products []models.DashboardProduct
+	}
+	var toUpdate []dashRow
+
+	for rows.Next() {
+		var id string
+		var raw []byte
+		if err := rows.Scan(&id, &raw); err != nil {
+			continue
+		}
+		var prods []models.DashboardProduct
+		if err := json.Unmarshal(raw, &prods); err != nil {
+			continue
+		}
+		changed := false
+		for i, p := range prods {
+			if p.ID == updatedProduct.ID {
+				prods[i].Name = updatedProduct.Name
+				prods[i].Price = updatedProduct.Price
+				prods[i].DiscountPrice = updatedProduct.DiscountPrice
+				prods[i].Stock = updatedProduct.Stock
+				if len(updatedProduct.Images) > 0 {
+					prods[i].MainImageURL = updatedProduct.Images[0]
+				} else if updatedProduct.MainImageURL != "" {
+					prods[i].MainImageURL = updatedProduct.MainImageURL
+				}
+				prods[i].TaxRate = updatedProduct.TaxRate
+				prods[i].IsActive = updatedProduct.IsActive
+				prods[i].Unit = updatedProduct.Unit
+				prods[i].ProductType = updatedProduct.ProductType
+				changed = true
+			}
+		}
+		if changed {
+			toUpdate = append(toUpdate, dashRow{id: id, products: prods})
+		}
 	}
 
-	_, err := dashboardProducts.UpdateMany(context.Background(), filter, update)
-	if err != nil {
-		logger.LogError("Error syncing dashboard products", err)
+	for _, d := range toUpdate {
+		_, err := pool.Exec(ctx, `UPDATE dashboards SET products = $1, updated_at = $2 WHERE id = $3`,
+			db.MarshalJSON(d.products, "[]"), time.Now().UnixMilli(), d.id)
+		if err != nil {
+			logger.LogError("Error syncing dashboard products", err)
+		}
 	}
 }
 
 // DeleteProduct deletes a product by its ID
 func DeleteProduct(c *fiber.Ctx) error {
 	productID := c.Params("id")
-	objectID, err := primitive.ObjectIDFromHex(productID)
-	if err != nil {
-		logger.LogError("Invalid product ID format", err)
+	if productID == "" {
 		return utils.SendResponse(c, false, "Invalid product ID format", nil, http.StatusBadRequest)
 	}
 
-	_, err = initializers.ProductCollection().DeleteOne(c.Context(), bson.M{"_id": objectID})
-	if err != nil {
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, "Database not initialized", nil, http.StatusInternalServerError)
+	}
+
+	if _, err := pool.Exec(c.Context(), `DELETE FROM products WHERE id = $1`, productID); err != nil {
 		logger.LogError("Error deleting product", err)
 		return utils.SendResponse(c, false, "Error deleting product", nil, http.StatusInternalServerError)
 	}
 
-	// Remove product from DashboardProducts array inside Dashboard
-	filter := bson.M{"products._id": productID} // Find dashboards containing this product
-	update := bson.M{
-		"$pull": bson.M{"products": bson.M{"_id": productID}}, // Remove matching product from array
-	}
-
-	_, err = initializers.DashboardCollection().UpdateMany(c.Context(), filter, update)
-	if err != nil {
-		logger.LogError("Error removing product from dashboards", err)
-		return utils.SendResponse(c, false, "Error updating dashboards", nil, http.StatusInternalServerError)
+	// Remove product from dashboards
+	rows, err := pool.Query(c.Context(), `SELECT id, products FROM dashboards`)
+	if err == nil {
+		defer rows.Close()
+		type dashRow struct {
+			id       string
+			products []models.DashboardProduct
+		}
+		var updates []dashRow
+		for rows.Next() {
+			var id string
+			var raw []byte
+			if err := rows.Scan(&id, &raw); err != nil {
+				continue
+			}
+			var prods []models.DashboardProduct
+			if err := json.Unmarshal(raw, &prods); err != nil {
+				continue
+			}
+			filtered := make([]models.DashboardProduct, 0, len(prods))
+			removed := false
+			for _, p := range prods {
+				if p.ID == productID {
+					removed = true
+					continue
+				}
+				filtered = append(filtered, p)
+			}
+			if removed {
+				updates = append(updates, dashRow{id: id, products: filtered})
+			}
+		}
+		for _, d := range updates {
+			_, _ = pool.Exec(c.Context(), `UPDATE dashboards SET products = $1, updated_at = $2 WHERE id = $3`,
+				db.MarshalJSON(d.products, "[]"), time.Now().UnixMilli(), d.id)
+		}
 	}
 
 	logger.LogInfo("Product deleted successfully", map[string]interface{}{"id": productID})
@@ -388,469 +422,286 @@ func DeleteProduct(c *fiber.Ctx) error {
 }
 
 func BulkDeleteProduct(c *fiber.Ctx) error {
-	// Initialize a slice to hold product IDs for deletion
 	var productIDs []string
-
-	// Parse the request body to get the list of product IDs
 	if err := c.BodyParser(&productIDs); err != nil {
 		logger.LogError("Invalid input format", err)
 		return utils.SendResponse(c, false, "Invalid input format", nil, http.StatusBadRequest)
 	}
-
-	// Check if the product IDs slice is empty
 	if len(productIDs) == 0 {
 		return utils.SendResponse(c, false, "No product IDs provided", nil, http.StatusBadRequest)
 	}
 
-	// Prepare the filter to delete products by their IDs
-	filter := bson.M{"_id": bson.M{"$in": productIDs}}
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, "Database not initialized", nil, http.StatusInternalServerError)
+	}
 
-	// Perform the bulk deletion using the filter
-	result, err := initializers.ProductCollection().DeleteMany(c.Context(), filter)
+	tag, err := pool.Exec(c.Context(), `DELETE FROM products WHERE id = ANY($1)`, productIDs)
 	if err != nil {
 		logger.LogError("Error deleting products", err)
 		return utils.SendResponse(c, false, "Error deleting products", nil, http.StatusInternalServerError)
 	}
 
-	// Log the successful deletion
-	logger.LogInfo("Products deleted successfully", map[string]interface{}{"deletedCount": result.DeletedCount})
+	logger.LogInfo("Products deleted successfully", map[string]interface{}{"deletedCount": tag.RowsAffected()})
+	return utils.SendResponse(c, true, fmt.Sprintf("%d products deleted successfully", tag.RowsAffected()), nil, http.StatusOK)
+}
 
-	// Send a success response with the count of deleted products
-	return utils.SendResponse(c, true, fmt.Sprintf("%d products deleted successfully", result.DeletedCount), nil, http.StatusOK)
+func fetchProductList(c *fiber.Ctx, vendorId string, filterIsActive bool, isActive bool) error {
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, "Database not initialized", nil, http.StatusInternalServerError)
+	}
+
+	page := c.QueryInt("page", 1)
+	limit := c.QueryInt("limit", 10)
+	sortBy := c.Query("sortBy", "createdAt")
+	sortOrder := c.Query("order", "desc")
+	search := c.Query("search", "")
+	categoryIds := c.Query("categoryIds", "")
+	minPrice := c.QueryFloat("minPrice", 0)
+	maxPrice := c.QueryFloat("maxPrice", 0)
+
+	if page < 1 {
+		return utils.SendResponse(c, false, "Page number must be greater than 0", nil, http.StatusBadRequest)
+	}
+	if limit < 1 || limit > 100 {
+		return utils.SendResponse(c, false, "Limit must be between 1 and 100", nil, http.StatusBadRequest)
+	}
+
+	conditions := []string{"vendor_id = $1"}
+	args := []interface{}{vendorId}
+	argIdx := 2
+
+	if filterIsActive {
+		conditions = append(conditions, fmt.Sprintf("is_active = $%d", argIdx))
+		args = append(args, isActive)
+		argIdx++
+	}
+
+	if search != "" {
+		pattern := "%" + search + "%"
+		conditions = append(conditions, fmt.Sprintf("(name ILIKE $%d OR description ILIKE $%d OR sku ILIKE $%d)", argIdx, argIdx, argIdx))
+		args = append(args, pattern)
+		argIdx++
+	}
+
+	if categoryIds != "" {
+		categories := utils.SplitAndTrim(categoryIds, ",")
+		if len(categories) > 0 {
+			conditions = append(conditions, fmt.Sprintf("category_ids ?| $%d", argIdx))
+			args = append(args, categories)
+			argIdx++
+		}
+	}
+
+	const numericPriceExpr = `CASE WHEN price ~ '^[0-9]+(\.[0-9]+)?$' THEN price::double precision ELSE 0 END`
+	if minPrice > 0 {
+		conditions = append(conditions, fmt.Sprintf("(%s) >= $%d", numericPriceExpr, argIdx))
+		args = append(args, minPrice)
+		argIdx++
+	}
+	if maxPrice > 0 {
+		conditions = append(conditions, fmt.Sprintf("(%s) <= $%d", numericPriceExpr, argIdx))
+		args = append(args, maxPrice)
+		argIdx++
+	}
+
+	whereClause := " WHERE " + strings.Join(conditions, " AND ")
+
+	sortColumnMap := map[string]string{
+		"createdAt": "created_at",
+		"name":      "name",
+		"price":     numericPriceExpr,
+		"stock":     "stock",
+		"updatedAt": "updated_at",
+	}
+	sortExpr, ok := sortColumnMap[sortBy]
+	if !ok {
+		sortBy = "createdAt"
+		sortExpr = "created_at"
+	}
+	dir := "ASC"
+	if strings.ToLower(sortOrder) == "desc" {
+		dir = "DESC"
+	}
+
+	var totalCount int64
+	if err := pool.QueryRow(c.Context(), `SELECT COUNT(*) FROM products`+whereClause, args...).Scan(&totalCount); err != nil {
+		logger.LogError("Error counting products", err)
+		return utils.SendResponse(c, false, "Error counting products", nil, http.StatusInternalServerError)
+	}
+
+	offset := (page - 1) * limit
+	dataQuery := fmt.Sprintf(
+		`SELECT %s FROM products%s ORDER BY %s %s LIMIT $%d OFFSET $%d`,
+		db.ProductColumns, whereClause, sortExpr, dir, argIdx, argIdx+1,
+	)
+	dataArgs := append(append([]interface{}{}, args...), limit, offset)
+
+	rows, err := pool.Query(c.Context(), dataQuery, dataArgs...)
+	if err != nil {
+		logger.LogError("Error fetching products", err)
+		return utils.SendResponse(c, false, "Error fetching products", nil, http.StatusInternalServerError)
+	}
+	defer rows.Close()
+
+	var products []models.Product
+	for rows.Next() {
+		p, err := db.ScanProduct(rows)
+		if err != nil {
+			logger.LogError("Error processing products data", err)
+			return utils.SendResponse(c, false, "Error processing products data", nil, http.StatusInternalServerError)
+		}
+		products = append(products, p)
+	}
+
+	totalPages := int(math.Ceil(float64(totalCount) / float64(limit)))
+	filters := fiber.Map{
+		"search":      search,
+		"categoryIds": categoryIds,
+		"minPrice":    minPrice,
+		"maxPrice":    maxPrice,
+	}
+	if filterIsActive {
+		filters["isActive"] = isActive
+	}
+
+	response := fiber.Map{
+		"products": products,
+		"metadata": fiber.Map{
+			"currentPage":  page,
+			"totalPages":   totalPages,
+			"totalItems":   totalCount,
+			"itemsPerPage": limit,
+			"hasNextPage":  page < totalPages,
+			"hasPrevPage":  page > 1,
+		},
+		"filters": filters,
+		"sorting": fiber.Map{
+			"field": sortBy,
+			"order": sortOrder,
+		},
+	}
+
+	if len(products) == 0 {
+		return utils.SendResponse(c, true, "No products found", response, http.StatusOK)
+	}
+	return utils.SendResponse(c, true, "Products fetched successfully", response, http.StatusOK)
 }
 
 // All product by vendorId
 func FetchProductListByVendor(c *fiber.Ctx) error {
-	// Get vendor ID from token
 	vendorId, tokenError := utils.GetUserIdFromToken(c)
 	if tokenError != nil || vendorId == "" {
 		logger.LogInfo("Unauthorized access: Invalid token")
 		return utils.SendResponse(c, false, "Unauthorized access", nil, fiber.StatusUnauthorized)
 	}
-
-	// Parse pagination parameters
-	page := c.QueryInt("page", 1)
-	limit := c.QueryInt("limit", 10)
-	sortBy := c.Query("sortBy", "createdAt")
-	sortOrder := c.Query("order", "desc")
-
-	// Parse filter parameters
-	search := c.Query("search", "")
-	categoryIds := c.Query("categoryIds", "") // Can be comma-separated list of category IDs
-	minPrice := c.QueryFloat("minPrice", 0)
-	maxPrice := c.QueryFloat("maxPrice", 0)
-	// isActive := c.QueryBool("isActive", true)
-
-	// Validate pagination parameters
-	if page < 1 {
-		logger.LogError("Invalid page number", nil)
-		return utils.SendResponse(c, false, "Page number must be greater than 0", nil, http.StatusBadRequest)
-	}
-	if limit < 1 || limit > 100 {
-		logger.LogError("Invalid limit value", nil)
-		return utils.SendResponse(c, false, "Limit must be between 1 and 100", nil, http.StatusBadRequest)
-	}
-
-	// Build filter
-	filter := bson.M{"vendorId": vendorId}
-
-	// Add search filter if provided
-	if search != "" {
-		filter["$or"] = []bson.M{
-			{"name": bson.M{"$regex": search, "$options": "i"}},
-			{"description": bson.M{"$regex": search, "$options": "i"}},
-			{"sku": bson.M{"$regex": search, "$options": "i"}},
-		}
-	}
-
-	// Add category filter if provided
-	if categoryIds != "" {
-		categories := strings.Split(categoryIds, ",")
-		if len(categories) > 0 {
-			filter["categoryIds"] = bson.M{"$in": categories}
-		}
-	}
-
-	// Add price range filter if provided
-	if minPrice > 0 || maxPrice > 0 {
-		priceFilter := bson.M{}
-		if minPrice > 0 {
-			priceFilter["$gte"] = minPrice
-		}
-		if maxPrice > 0 {
-			priceFilter["$lte"] = maxPrice
-		}
-		filter["price"] = priceFilter
-	}
-
-	// Add isActive filter
-	// filter["isActive"] = isActive
-
-	// Calculate skip value for pagination
-	skip := (page - 1) * limit
-
-	// Validate sort field
-	validSortFields := map[string]bool{
-		"createdAt": true,
-		"name":      true,
-		"price":     true,
-		"stock":     true,
-		"updatedAt": true,
-	}
-	if !validSortFields[sortBy] {
-		sortBy = "createdAt"
-	}
-
-	// Set sort order
-	sortValue := 1
-	if sortOrder == "desc" {
-		sortValue = -1
-	}
-
-	// Get total count for pagination
-	totalCount, err := initializers.ProductCollection().CountDocuments(c.Context(), filter)
-	if err != nil {
-		logger.LogError("Error counting products", err)
-		return utils.SendResponse(c, false, "Error counting products", nil, http.StatusInternalServerError)
-	}
-
-	// Execute query with pagination and sorting
-	findOptions := options.Find().
-		SetSort(bson.D{{Key: sortBy, Value: sortValue}}).
-		SetSkip(int64(skip)).
-		SetLimit(int64(limit))
-
-	cursor, err := initializers.ProductCollection().Find(c.Context(), filter, findOptions)
-	if err != nil {
-		logger.LogError("Error fetching products", err)
-		return utils.SendResponse(c, false, "Error fetching products", nil, http.StatusInternalServerError)
-	}
-	defer cursor.Close(c.Context())
-
-	var products []models.Product
-	if err := cursor.All(c.Context(), &products); err != nil {
-		logger.LogError("Error processing products data", err)
-		return utils.SendResponse(c, false, "Error processing products data", nil, http.StatusInternalServerError)
-	}
-
-	// Calculate pagination metadata
-	totalPages := int(math.Ceil(float64(totalCount) / float64(limit)))
-	hasNextPage := page < totalPages
-	hasPrevPage := page > 1
-
-	// Prepare response
-	response := fiber.Map{
-		"products": products,
-		"metadata": fiber.Map{
-			"currentPage":  page,
-			"totalPages":   totalPages,
-			"totalItems":   totalCount,
-			"itemsPerPage": limit,
-			"hasNextPage":  hasNextPage,
-			"hasPrevPage":  hasPrevPage,
-		},
-		"filters": fiber.Map{
-			"search":      search,
-			"categoryIds": categoryIds,
-			"minPrice":    minPrice,
-			"maxPrice":    maxPrice,
-			// "isActive":    isActive,
-		},
-		"sorting": fiber.Map{
-			"field": sortBy,
-			"order": sortOrder,
-		},
-	}
-
-	// Log success with metadata
-	logger.LogInfo("Products fetched successfully", map[string]interface{}{
-		"vendorId":    vendorId,
-		"page":        page,
-		"limit":       limit,
-		"totalItems":  totalCount,
-		"totalPages":  totalPages,
-		"resultCount": len(products),
-	})
-
-	if len(products) == 0 {
-		return utils.SendResponse(c, true, "No products found", response, http.StatusOK)
-	}
-
-	return utils.SendResponse(c, true, "Products fetched successfully", response, http.StatusOK)
+	return fetchProductList(c, vendorId, false, true)
 }
 
 // All product by Customer
 func FetchProductListByCustomer(c *fiber.Ctx) error {
-
-	// Parse pagination parameters
-	page := c.QueryInt("page", 1)
-	limit := c.QueryInt("limit", 10)
-	sortBy := c.Query("sortBy", "createdAt")
-	sortOrder := c.Query("order", "desc")
 	vendorId := c.Query("vendorId", "")
-
 	if vendorId == "" {
 		logger.LogError("Vendor ID not found", nil)
 		return utils.SendResponse(c, false, "Vendor ID is required", nil, http.StatusBadRequest)
-
 	}
-
-	// Parse filter parameters
-	search := c.Query("search", "")
-	categoryIds := c.Query("categoryIds", "") // Can be comma-separated list of category IDs
-	minPrice := c.QueryFloat("minPrice", 0)
-	maxPrice := c.QueryFloat("maxPrice", 0)
 	isActive := c.QueryBool("isActive", true)
-
-	// Validate pagination parameters
-	if page < 1 {
-		logger.LogError("Invalid page number", nil)
-		return utils.SendResponse(c, false, "Page number must be greater than 0", nil, http.StatusBadRequest)
-	}
-	if limit < 1 || limit > 100 {
-		logger.LogError("Invalid limit value", nil)
-		return utils.SendResponse(c, false, "Limit must be between 1 and 100", nil, http.StatusBadRequest)
-	}
-
-	// Build filter
-	filter := bson.M{"vendorId": vendorId}
-
-	// Add search filter if provided
-	if search != "" {
-		filter["$or"] = []bson.M{
-			{"name": bson.M{"$regex": search, "$options": "i"}},
-			{"description": bson.M{"$regex": search, "$options": "i"}},
-			{"sku": bson.M{"$regex": search, "$options": "i"}},
-		}
-	}
-
-	// Add category filter if provided
-	if categoryIds != "" {
-		categories := strings.Split(categoryIds, ",")
-		if len(categories) > 0 {
-			filter["categoryIds"] = bson.M{"$in": categories}
-		}
-	}
-
-	// Add price range filter if provided
-	if minPrice > 0 || maxPrice > 0 {
-		priceFilter := bson.M{}
-		if minPrice > 0 {
-			priceFilter["$gte"] = minPrice
-		}
-		if maxPrice > 0 {
-			priceFilter["$lte"] = maxPrice
-		}
-		filter["price"] = priceFilter
-	}
-
-	// Add isActive filter
-	filter["isActive"] = isActive
-
-	// Calculate skip value for pagination
-	skip := (page - 1) * limit
-
-	// Validate sort field
-	validSortFields := map[string]bool{
-		"createdAt": true,
-		"name":      true,
-		"price":     true,
-		"stock":     true,
-		"updatedAt": true,
-	}
-	if !validSortFields[sortBy] {
-		sortBy = "createdAt"
-	}
-
-	// Set sort order
-	sortValue := 1
-	if sortOrder == "desc" {
-		sortValue = -1
-	}
-
-	// Get total count for pagination
-	totalCount, err := initializers.ProductCollection().CountDocuments(c.Context(), filter)
-	if err != nil {
-		logger.LogError("Error counting products", err)
-		return utils.SendResponse(c, false, "Error counting products", nil, http.StatusInternalServerError)
-	}
-
-	// Execute query with pagination and sorting
-	findOptions := options.Find().
-		SetSort(bson.D{{Key: sortBy, Value: sortValue}}).
-		SetSkip(int64(skip)).
-		SetLimit(int64(limit))
-
-	cursor, err := initializers.ProductCollection().Find(c.Context(), filter, findOptions)
-	if err != nil {
-		logger.LogError("Error fetching products", err)
-		return utils.SendResponse(c, false, "Error fetching products", nil, http.StatusInternalServerError)
-	}
-	defer cursor.Close(c.Context())
-
-	var products []models.Product
-	if err := cursor.All(c.Context(), &products); err != nil {
-		logger.LogError("Error processing products data", err)
-		return utils.SendResponse(c, false, "Error processing products data", nil, http.StatusInternalServerError)
-	}
-
-	// Calculate pagination metadata
-	totalPages := int(math.Ceil(float64(totalCount) / float64(limit)))
-	hasNextPage := page < totalPages
-	hasPrevPage := page > 1
-
-	// Prepare response
-	response := fiber.Map{
-		"products": products,
-		"metadata": fiber.Map{
-			"currentPage":  page,
-			"totalPages":   totalPages,
-			"totalItems":   totalCount,
-			"itemsPerPage": limit,
-			"hasNextPage":  hasNextPage,
-			"hasPrevPage":  hasPrevPage,
-		},
-		"filters": fiber.Map{
-			"search":      search,
-			"categoryIds": categoryIds,
-			"minPrice":    minPrice,
-			"maxPrice":    maxPrice,
-			"isActive":    isActive,
-		},
-		"sorting": fiber.Map{
-			"field": sortBy,
-			"order": sortOrder,
-		},
-	}
-
-	// Log success with metadata
-	logger.LogInfo("Products fetched successfully", map[string]interface{}{
-		"vendorId":    vendorId,
-		"page":        page,
-		"limit":       limit,
-		"totalItems":  totalCount,
-		"totalPages":  totalPages,
-		"resultCount": len(products),
-	})
-
-	if len(products) == 0 {
-		return utils.SendResponse(c, true, "No products found", response, http.StatusOK)
-	}
-
-	return utils.SendResponse(c, true, "Products fetched successfully", response, http.StatusOK)
+	return fetchProductList(c, vendorId, true, isActive)
 }
 
 func ModifyProductStatus(c *fiber.Ctx) error {
-
 	vendorId, tokenError := utils.GetUserIdFromToken(c)
 	if tokenError != nil || vendorId == "" {
 		logger.LogInfo("Unauthorized access: Invalid token")
 		return utils.SendResponse(c, false, "Unauthorized access", nil, fiber.StatusUnauthorized)
 	}
 
-	// Get product ID from URL parameter
-	type UpdateProductAvailabilityRequest struct {
+	var request struct {
 		ProductID string `json:"productId" validate:"required"`
 		IsActive  bool   `json:"isActive"`
 	}
-
-	var request UpdateProductAvailabilityRequest
 	if err := c.BodyParser(&request); err != nil {
 		logger.LogError("Invalid input format", err)
 		return utils.SendResponse(c, false, "Invalid input format", nil, fiber.StatusBadRequest)
 	}
 
-	objectID, err := primitive.ObjectIDFromHex(request.ProductID)
-	if err != nil {
-		logger.LogError("Invalid product ID format", err)
-		return utils.SendResponse(c, false, "Invalid product ID format", nil, fiber.StatusBadRequest)
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, "Database not initialized", nil, fiber.StatusInternalServerError)
 	}
 
-	update := bson.M{"$set": bson.M{"isActive": request.IsActive, "updatedAt": time.Now().UnixMilli()}}
-	result, err := initializers.ProductCollection().UpdateOne(c.Context(), bson.M{"_id": objectID, "vendorId": vendorId}, update)
+	query := `UPDATE products SET is_active = $1, updated_at = $2 WHERE id = $3 AND vendor_id = $4 RETURNING ` + db.ProductColumns
+	updatedProduct, err := db.ScanProduct(pool.QueryRow(c.Context(), query, request.IsActive, time.Now().UnixMilli(), request.ProductID, vendorId))
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return utils.SendResponse(c, false, "Product not found or you don't have permission to update it", nil, fiber.StatusNotFound)
+		}
 		logger.LogError("Error updating product availability", err)
 		return utils.SendResponse(c, false, "Error updating product availability", nil, fiber.StatusInternalServerError)
 	}
 
-	if result.ModifiedCount == 0 {
-		logger.LogInfo("Product not found or vendor mismatch", map[string]interface{}{"productId": request.ProductID, "vendorId": vendorId})
-		return utils.SendResponse(c, false, "Product not found or you don't have permission to update it", nil, fiber.StatusNotFound)
-	}
-
-	//Update Dashboard Products
-	//get product by product id
-	var updatedProduct models.Product
-	err = initializers.ProductCollection().FindOne(c.Context(), bson.M{"_id": objectID}).Decode(&updatedProduct)
-	if err != nil {
-		logger.LogError("Error fetching product", err)
-		return utils.SendResponse(c, false, "Error fetching product", nil, fiber.StatusInternalServerError)
-	}
 	syncDashboardProducts(updatedProduct)
-
 	logger.LogInfo("Product availability updated successfully", map[string]interface{}{"productId": request.ProductID})
 	return utils.SendResponse(c, true, "Product availability updated successfully", nil, fiber.StatusOK)
 }
 
 func UpdateProductsCategory(c *fiber.Ctx) error {
-	// Parse the incoming product data
 	var request struct {
 		ProductIDs  []string `json:"productIds" binding:"required"`
 		CategoryIDs []string `json:"categoryIds" binding:"required"`
 	}
-
 	if err := c.BodyParser(&request); err != nil {
 		logger.LogError("Invalid input format", err)
 		return utils.SendResponse(c, false, "Invalid input format", nil, http.StatusBadRequest)
 	}
 
-	var objectIDs []primitive.ObjectID
-	for _, id := range request.ProductIDs {
-		objectID, err := primitive.ObjectIDFromHex(id)
-		if err != nil {
-			logger.LogError("Invalid product ID format", err)
-			return utils.SendResponse(c, false, "Invalid product ID format", nil, http.StatusBadRequest)
-		}
-		objectIDs = append(objectIDs, objectID)
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, "Database not initialized", nil, http.StatusInternalServerError)
 	}
 
-	update := bson.M{"$set": bson.M{"categoryIds": request.CategoryIDs, "updatedAt": time.Now().UnixMilli()}}
-	result, err := initializers.ProductCollection().UpdateMany(c.Context(), bson.M{"_id": bson.M{"$in": objectIDs}}, update)
+	tag, err := pool.Exec(c.Context(),
+		`UPDATE products SET category_ids = $1, updated_at = $2 WHERE id = ANY($3)`,
+		db.MarshalJSON(request.CategoryIDs, "[]"), time.Now().UnixMilli(), request.ProductIDs,
+	)
 	if err != nil {
 		logger.LogError("Error updating product category", err)
 		return utils.SendResponse(c, false, "Error updating product category", nil, http.StatusInternalServerError)
 	}
 
-	if result.ModifiedCount == 0 {
-		logger.LogInfo("No products found for the given IDs", map[string]interface{}{"productIds": request.ProductIDs})
+	if tag.RowsAffected() == 0 {
 		return utils.SendResponse(c, false, "No products found for the given IDs", nil, http.StatusOK)
 	}
-
-	logger.LogInfo("Product category updated successfully", map[string]interface{}{"productIds": request.ProductIDs})
 	return utils.SendResponse(c, true, "Product category updated successfully", nil, http.StatusOK)
 }
 
 func GetAllProducts(c *fiber.Ctx) error {
-	// Get all products from the database
-	cursor, err := initializers.ProductCollection().Find(c.Context(), bson.M{})
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, "Database not initialized", nil, http.StatusInternalServerError)
+	}
+
+	rows, err := pool.Query(c.Context(), `SELECT `+db.ProductColumns+` FROM products ORDER BY created_at DESC`)
 	if err != nil {
 		logger.LogError("Error fetching products", err)
 		return utils.SendResponse(c, false, "Error fetching products", nil, http.StatusInternalServerError)
 	}
-	defer cursor.Close(c.Context())
+	defer rows.Close()
 
 	var products []models.Product
-	if err := cursor.All(c.Context(), &products); err != nil {
-		logger.LogError("Error parsing products", err)
-		return utils.SendResponse(c, false, "Error parsing products", nil, http.StatusInternalServerError)
+	for rows.Next() {
+		p, err := db.ScanProduct(rows)
+		if err != nil {
+			logger.LogError("Error parsing products", err)
+			return utils.SendResponse(c, false, "Error parsing products", nil, http.StatusInternalServerError)
+		}
+		products = append(products, p)
 	}
 
 	if len(products) == 0 {
-		logger.LogInfo("No products found")
 		return utils.SendResponse(c, false, "No products found", nil, http.StatusOK)
 	}
-
-	logger.LogInfo("Products fetched successfully")
 	return utils.SendResponse(c, true, "Products fetched successfully", products, http.StatusOK)
 }
 
@@ -860,41 +711,33 @@ func GetAllUniqueProducts(c *fiber.Ctx) error {
 		return utils.SendResponse(c, false, "No products found", nil, http.StatusOK)
 	}
 
-	pipeline := mongo.Pipeline{
-		{{"$match", bson.D{
-			{"name", bson.D{
-				{"$regex", name},
-				{"$options", "i"},
-			}},
-		}}},
-		{{"$group", bson.D{
-			{"_id", "$sku"},
-			{"product", bson.D{{"$first", "$$ROOT"}}},
-		}}},
-		{{"$replaceRoot", bson.D{
-			{"newRoot", "$product"},
-		}}},
-		{{"$limit", 10}},
+	pool := initializers.GetDB()
+	if pool == nil {
+		return utils.SendResponse(c, false, "Database not initialized", nil, http.StatusInternalServerError)
 	}
 
-	cursor, err := initializers.ProductCollection().Aggregate(c.Context(), pipeline)
+	rows, err := pool.Query(c.Context(),
+		`SELECT DISTINCT ON (sku) `+db.ProductColumns+` FROM products WHERE name ILIKE $1 ORDER BY sku, created_at DESC LIMIT 10`,
+		"%"+name+"%",
+	)
 	if err != nil {
 		logger.LogError("Error fetching products", err)
 		return utils.SendResponse(c, false, "Error fetching products", nil, http.StatusInternalServerError)
 	}
-	defer cursor.Close(c.Context())
+	defer rows.Close()
 
-	var results []bson.M
-	if err := cursor.All(c.Context(), &results); err != nil {
-		logger.LogError("Error parsing products", err)
-		return utils.SendResponse(c, false, "Error parsing products", nil, http.StatusInternalServerError)
+	var products []models.Product
+	for rows.Next() {
+		p, err := db.ScanProduct(rows)
+		if err != nil {
+			logger.LogError("Error parsing products", err)
+			return utils.SendResponse(c, false, "Error parsing products", nil, http.StatusInternalServerError)
+		}
+		products = append(products, p)
 	}
 
-	if len(results) == 0 {
-		logger.LogInfo("No products found")
+	if len(products) == 0 {
 		return utils.SendResponse(c, false, "No products found", nil, http.StatusOK)
 	}
-
-	logger.LogInfo("Products fetched successfully")
-	return utils.SendResponse(c, true, "Products fetched successfully", results, http.StatusOK)
+	return utils.SendResponse(c, true, "Products fetched successfully", products, http.StatusOK)
 }

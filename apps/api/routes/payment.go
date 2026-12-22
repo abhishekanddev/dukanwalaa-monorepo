@@ -18,7 +18,7 @@ func SetupPaymentRoutes(router fiber.Router) {
 		os.Getenv("RAZORPAY_KEY_SECRET"),
 		os.Getenv("RAZORPAY_WEBHOOK_SECRET"),
 	)
-	db := initializers.InitMongoDB()
+	db := initializers.InitPostgres()
 	paymentController := controller.NewPaymentController(razorpayService, db)
 
 	router.Post("/create-order", middleware.Authenticate, paymentController.CreateOrderHandler)

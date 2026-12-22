@@ -37,7 +37,7 @@ func Initialize() {
 		}
 
 		initializers.InitFirebase()
-		initializers.InitMongoDB()
+		initializers.InitPostgres()
 
 		awsAccessKey := firstNonEmptyEnv("S3_ACCESS_KEY", "AWS_ACCESS_KEY")
 		awsSecretKey := firstNonEmptyEnv("S3_SECRET_KEY", "AWS_SECRET_KEY")
