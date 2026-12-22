@@ -1,0 +1,20 @@
+workflows:
+  dukanwalaa_release:
+    name: Dukanwalaa Shorebird Release
+    max_build_duration: 120
+    environment:
+      flutter: stable
+      vars:
+        SHOREBIRD_PATH: "$HOME/.shorebird/bin"
+    scripts:
+      - name: Install Shorebird CLI
+        script: |
+          curl -sSL https://install.shorebird.dev | bash
+          echo "export PATH=\"$HOME/.shorebird/bin:\$PATH\"" >> $CM_ENV
+          export PATH="$HOME/.shorebird/bin:$PATH"
+          shorebird doctor
+
+      - name: Build Android App Bundle with Shorebird
+        script: |
+          export PATH="$HOME/.shorebird/bin:$PATH"
+          shorebird build appbundle --release

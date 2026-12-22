@@ -1,0 +1,48 @@
+name: dukannwalaa
+description: A new Flutter project.
+
+publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.5 <4.0.0'
+
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+  get: ^4.6.6
+  get_storage: ^2.1.1
+  responsive_sizer: ^3.3.1
+  flutter_svg: ^2.0.10+1
+  cached_network_image: ^3.4.0
+  google_fonts: ^6.2.1
+  firebase_core: ^3.3.0
+  cloud_firestore: ^5.2.1
+  intl: ^0.19.0
+  otpless_flutter_web: ^1.2.6
+  envied: ^0.5.4+1
+  url_launcher: ^6.3.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  floor_generator: ^1.4.2
+  build_runner: ^2.1.2
+
+  flutter_lints: ^4.0.0
+  envied_generator: ^0.5.4+1
+
+flutter:
+  uses-material-design: true
+
+  # To add assets to your application, add an assets section, like this:
+  assets:
+    - assets/svg/
+    - assets/svg/logo/
+    - assets/.env
+    - assets/png/
+    - assets/png/logo/

@@ -1,0 +1,63 @@
+# Legacy local archive (kept locally only, never committed)
+_archive/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+firebase_cred.json
+*firebase*credentials*.json
+google-services.json
+GoogleService-Info.plist
+key.properties
+*.jks
+*.keystore
+*.pem
+*.p12
+
+# Node / Web build artifacts
+node_modules/
+dist/
+dist-ssr/
+.vercel/
+*.local
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Go build artifacts
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+apps/api/main
+
+# Flutter / Dart / Mobile build artifacts
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+**/.cxx/
+**/android/.gradle/
+**/android/local.properties
+**/ios/Pods/
+**/ios/.symlinks/
+*.iml
+
+# Logs & OS / Editor files
+logs/
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Windows ACL-locked legacy SVGs (fix NTFS permissions as Admin to track if needed)
+apps/customer-mobile/assets/svg/empty-box.svg
+apps/vendor-mobile/assets/svg/logo/u_logo.svg

@@ -1,0 +1,288 @@
+{
+	"info": {
+		"_postman_id": "random-uuid",
+		"name": "Customer API",
+		"description": "Collection for Customer API endpoints",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "Products",
+			"item": [
+				{
+					"name": "Get Product List",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/product/list?page=1&limit=10&sortBy=createdAt&order=desc&search=&category=&minPrice=0&maxPrice=0&isActive=true",
+							"host": ["{{baseUrl}}"],
+							"path": ["product", "list"],
+							"query": [
+								{
+									"key": "page",
+									"value": "1",
+									"description": "Page number"
+								},
+								{
+									"key": "limit",
+									"value": "10",
+									"description": "Items per page"
+								},
+								{
+									"key": "sortBy",
+									"value": "createdAt",
+									"description": "Sort field (createdAt, name, price, stock, updatedAt)"
+								},
+								{
+									"key": "order",
+									"value": "desc",
+									"description": "Sort order (asc, desc)"
+								},
+								{
+									"key": "search",
+									"value": "",
+									"description": "Search term"
+								},
+								{
+									"key": "category",
+									"value": "",
+									"description": "Category ID"
+								},
+								{
+									"key": "minPrice",
+									"value": "0",
+									"description": "Minimum price"
+								},
+								{
+									"key": "maxPrice",
+									"value": "0",
+									"description": "Maximum price"
+								},
+								{
+									"key": "isActive",
+									"value": "true",
+									"description": "Active status"
+								}
+							]
+						},
+						"description": "Get paginated list of products with filtering and sorting"
+					}
+				},
+				{
+					"name": "Get Product by ID",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/product/:productId",
+							"host": ["{{baseUrl}}"],
+							"path": ["product", ":productId"],
+							"variable": [
+								{
+									"key": "productId",
+									"value": "",
+									"description": "Product ID"
+								}
+							]
+						}
+					}
+				},
+				{
+					"name": "Create Product",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}",
+								"type": "text"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"name\": \"Sample Product\",\n    \"description\": \"Product description\",\n    \"price\": \"99.99\",\n    \"categoryIds\": [\"category-id\"],\n    \"stock\": 100,\n    \"images\": [\"https://example.com/image.jpg\"],\n    \"brand\": \"Sample Brand\",\n    \"keyFeature\": \"Key feature\",\n    \"discountPrice\": \"89.99\",\n    \"unit\": \"piece\",\n    \"isActive\": true\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/product",
+							"host": ["{{baseUrl}}"],
+							"path": ["product"]
+						}
+					}
+				},
+				{
+					"name": "Update Product",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}",
+								"type": "text"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"name\": \"Updated Product\",\n    \"description\": \"Updated description\",\n    \"price\": \"109.99\",\n    \"stock\": 150\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/product/update/:productId",
+							"host": ["{{baseUrl}}"],
+							"path": ["product", "update", ":productId"],
+							"variable": [
+								{
+									"key": "productId",
+									"value": "",
+									"description": "Product ID"
+								}
+							]
+						}
+					}
+				},
+				{
+					"name": "Delete Product",
+					"request": {
+						"method": "DELETE",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/product/:productId",
+							"host": ["{{baseUrl}}"],
+							"path": ["product", ":productId"],
+							"variable": [
+								{
+									"key": "productId",
+									"value": "",
+									"description": "Product ID"
+								}
+							]
+						}
+					}
+				},
+				{
+					"name": "Bulk Create Products",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}",
+								"type": "text"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "[\n    {\n        \"name\": \"Product 1\",\n        \"description\": \"Description 1\",\n        \"price\": \"99.99\",\n        \"categoryIds\": [\"category-id\"],\n        \"stock\": 100,\n        \"images\": [\"https://example.com/image1.jpg\"]\n    },\n    {\n        \"name\": \"Product 2\",\n        \"description\": \"Description 2\",\n        \"price\": \"149.99\",\n        \"categoryIds\": [\"category-id\"],\n        \"stock\": 50,\n        \"images\": [\"https://example.com/image2.jpg\"]\n    }\n]"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/product/addBulkProducts",
+							"host": ["{{baseUrl}}"],
+							"path": ["product", "addBulkProducts"]
+						}
+					}
+				},
+				{
+					"name": "Bulk Delete Products",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}",
+								"type": "text"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "[\"product-id-1\", \"product-id-2\"]"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/product/bulkDeleteProduct",
+							"host": ["{{baseUrl}}"],
+							"path": ["product", "bulkDeleteProduct"]
+						}
+					}
+				},
+				{
+					"name": "Search Products",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/product/search/:vendorId?name=search-term",
+							"host": ["{{baseUrl}}"],
+							"path": ["product", "search", ":vendorId"],
+							"query": [
+								{
+									"key": "name",
+									"value": "search-term",
+									"description": "Search term"
+								}
+							],
+							"variable": [
+								{
+									"key": "vendorId",
+									"value": "",
+									"description": "Vendor ID"
+								}
+							]
+						}
+					}
+				}
+			]
+		}
+	],
+	"variable": [
+		{
+			"key": "baseUrl",
+			"value": "http://localhost:4040/api/v1"
+		},
+		{
+			"key": "token",
+			"value": "your-jwt-token-here"
+		}
+	]
+}

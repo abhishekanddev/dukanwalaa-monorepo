@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="notification_color">#3AD266</color>
+    <color name="cta_button_color">#4285F4</color>
+    <dimen name="cta_elevation">2dp</dimen>
+</resources>

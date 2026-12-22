@@ -1,0 +1,64 @@
+name: Deploy Go Application
+
+on:
+  push:
+    branches:
+      - release
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
+      - name: Create .env file
+        run: |
+         echo "PORT=${{ secrets.PORT }}" >> .env
+         echo "MONGO_URI=${{ secrets.MONGO_URI }}" >> .env
+         echo "JWT_SECRET_KEY=${{ secrets.JWT_SECRET_KEY }}" >> .env 
+         echo "OTPLESS_ID=${{ secrets.OTPLESS_ID }}" >> .env 
+         echo "OTLESS_SEC=${{ secrets.OTLESS_SEC }}" >> .env 
+         echo "AWS_ACCESS_KEY=${{ secrets.AWS_ACCESS_KEY }}" >> .env 
+         echo "AWS_SECRET_KEY=${{ secrets.AWS_SECRET_KEY }}" >> .env 
+         echo "AWS_REGION=${{ secrets.AWS_REGION }}" >> .env 
+         echo "AWS_BUCKET_NAME=${{ secrets.AWS_BUCKET_NAME }}" >> .env 
+         echo "RAZORPAY_KEY_ID=${{ secrets.RAZORPAY_KEY_ID }}" >> .env 
+         echo "RAZORPAY_KEY_SECRET=${{ secrets.RAZORPAY_KEY_SECRET }}" >> .env 
+         echo "RAZORPAY_WEBHOOK_SECRET=${{ secrets.RAZORPAY_WEBHOOK_SECRET }}" >> .env 
+         echo "RAZORPAY_KEY_ID_TEST=${{ secrets.RAZORPAY_KEY_ID_TEST }}" >> .env 
+         echo "RAZORPAY_KEY_SECRET_TEST=${{ secrets.RAZORPAY_KEY_SECRET_TEST }}" >> .env 
+         echo "RAZORPAY_WEBHOOK_SECRET_TEST=${{ secrets.RAZORPAY_WEBHOOK_SECRET_TEST }}" >> .env 
+      
+      # - name: Set up Firebase credentials
+      #   run: echo "GOOGLE_APPLICATION_CREDENTIALS =${{ secrets.FIREBASE_CREDENTIALS }}" >> firebase-credentials.json
+      
+      - name: Login to Docker Hub
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+        run: echo "${{ secrets.DOCKER_PASSWORD }}" | docker login -u "${{ secrets.DOCKER_USERNAME }}" --password-stdin
+      - name: Build docker image
+        run: docker build -t dukanwalaa/go-app .
+      - name: Push image to docker hub
+        run: docker push dukanwalaa/go-app:latest
+        
+  deploy:
+    needs: build
+    runs-on: self-hosted
+    steps:
+      - name: Login to Docker Hub
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+        run: echo "${{ secrets.DOCKER_PASSWORD }}" | docker login -u "${{ secrets.DOCKER_USERNAME }}" --password-stdin
+      - name: Pull docker image
+        run: docker pull dukanwalaa/go-app:latest
+      - name: Stop and remove old container if it exists
+        run: |
+          if [ $(docker ps -a -q -f name=go-app-container) ]; then
+            docker rm -f go-app-container
+          else
+            echo "No container named go-app-container found."
+          fi
+      - name: Run docker container          
+        run: docker run -d -p 4040:4040 --name go-app-container dukanwalaa/go-app
