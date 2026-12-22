@@ -94,6 +94,10 @@ func setupRoutes(fiberApp *fiber.App) {
 	baseRoute := "/api/v1"
 
 	routes.SetupHealthRoutes(fiberApp.Group(baseRoute + "/"))
+	storefront := fiberApp.Group(baseRoute + "/storefront")
+	storefront.Get("/nearby", controller.GetPublicNearbyStores)
+	storefront.Get("/search/all", controller.SearchPublicStorefront)
+	storefront.Get("/:vendorId", controller.GetPublicStorefront)
 	routes.AuthRoutes(fiberApp.Group(baseRoute + "/auth"))
 	routes.SetupProductRoutes(fiberApp.Group(baseRoute + "/product"))
 	routes.NotificationRoute(fiberApp.Group(baseRoute + "/notification"))

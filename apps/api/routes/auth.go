@@ -26,7 +26,10 @@ func AuthRoutes(router fiber.Router) {
 	router.Put("/address", middleware.Authenticate, controller.UpsertAddress)
 	router.Get("/address", middleware.Authenticate, controller.FetchAddress)
 
-	//Vendor Auth
+	// Unified Customer + Seller account & role switching
+	router.Get("/unified/profile", middleware.Authenticate, controller.GetUnifiedProfile)
+	router.Post("/unified/switch-role", middleware.Authenticate, controller.SwitchUnifiedRole)
+	router.Post("/unified/create-store", middleware.Authenticate, controller.CreateUnifiedStore)
 
 	//Admin Auth
 	router.Post("/admin/sendOtp", controller.SendAdminOtp)
