@@ -7,5 +7,6 @@ import (
 
 func SetupHealthRoutes(router fiber.Router) {
 	router.Get("health", controller.HealthCheck)
+	router.Get("healthcheck", controller.HealthCheck)
 	router.Get("health/detailed", controller.DetailedHealthCheck)
 }
