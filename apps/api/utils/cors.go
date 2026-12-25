@@ -45,8 +45,13 @@ func Cors() fiber.Handler {
 			if defaultAllowedOrigins[origin] || extraOrigins[origin] {
 				return true
 			}
-			// Allow Vercel deployment and preview URLs
+			// Allow Vercel deployment and preview URLs, local dev servers, and standalone HTML file previews
 			if strings.HasPrefix(origin, "https://") && strings.HasSuffix(origin, ".vercel.app") {
+				return true
+			}
+			if origin == "null" ||
+				strings.HasPrefix(origin, "http://localhost:") ||
+				strings.HasPrefix(origin, "http://127.0.0.1:") {
 				return true
 			}
 			return false

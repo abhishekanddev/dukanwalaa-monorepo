@@ -1,0 +1,1976 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Dukanwalaa One — Kachhauna Hyperlocal Marketplace & Seller Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f3f5f9;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --ink: #0f172a;
+      --ink-muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #0c831f;
+      --primary-hover: #096818;
+      --primary-soft: #eaf7ed;
+      --accent: #f8cb46;
+      --accent-ink: #1e293b;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --blue: #2563eb;
+      --blue-soft: #eff6ff;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 10px 30px -10px rgba(15, 23, 42, 0.12);
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input, select, textarea { font-family: inherit; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Optional Mobile Phone Viewport Preview wrapper */
+    body.phone-frame {
+      background: radial-gradient(circle at top, #1e293b 0%, #090d16 100%);
+      padding: 18px 12px 28px;
+      min-height: 100vh;
+    }
+    body.phone-frame #app-shell {
+      max-width: 430px;
+      margin: 0 auto;
+      background: var(--bg);
+      border-radius: 34px;
+      border: 8px solid #1e293b;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
+      min-height: calc(100vh - 46px);
+      overflow-x: hidden;
+      overflow-y: auto;
+      position: relative;
+      padding-bottom: 78px;
+    }
+
+    /* Header */
+    .top-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .header-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    body.phone-frame .header-inner {
+      padding: 10px 12px;
+    }
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+    .brand-badge {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #0c831f, #16a34a);
+      color: #fff;
+      font-weight: 800;
+      font-size: 14px;
+      display: grid;
+      place-items: center;
+      border: 0;
+      cursor: pointer;
+      flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(12, 131, 31, 0.28);
+    }
+    .loc-btn {
+      background: transparent;
+      border: 0;
+      padding: 0;
+      text-align: left;
+      cursor: pointer;
+      min-width: 0;
+    }
+    .loc-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--ink);
+    }
+    .loc-sub {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 290px;
+    }
+    .pin-chip {
+      font-size: 10.5px;
+      font-weight: 700;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      color: var(--ink-muted);
+      padding: 1px 6px;
+      border-radius: 99px;
+    }
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: #16a34a;
+      display: inline-block;
+      animation: pulseDot 1.8s ease-in-out infinite;
+      flex-shrink: 0;
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.8); }
+    }
+
+    .search-wrap {
+      order: 3;
+      width: 100%;
+      position: relative;
+    }
+    @media (min-width: 960px) {
+      .search-wrap { order: 2; width: 380px; }
+      body.phone-frame .search-wrap { order: 3; width: 100%; }
+    }
+    .search-input {
+      width: 100%;
+      height: 40px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      padding: 0 36px 0 36px;
+      font-size: 13px;
+      color: var(--ink);
+      outline: none;
+      transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+    }
+    .search-input:focus {
+      border-color: var(--primary);
+      background: #fff;
+      box-shadow: 0 0 0 3px rgba(12, 131, 31, 0.12);
+    }
+    .search-icon {
+      position: absolute;
+      left: 11px;
+      top: 11px;
+      width: 17px;
+      height: 17px;
+      color: var(--ink-muted);
+      pointer-events: none;
+    }
+    .search-clear {
+      position: absolute;
+      right: 8px;
+      top: 7px;
+      border: 0;
+      background: #e2e8f0;
+      color: var(--ink);
+      width: 24px;
+      height: 24px;
+      border-radius: 99px;
+      cursor: pointer;
+      display: none;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .header-actions {
+      order: 2;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    @media (min-width: 960px) {
+      .header-actions { order: 3; }
+      body.phone-frame .header-actions { order: 2; }
+    }
+    .mode-switch {
+      display: inline-flex;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .mode-tab {
+      border: 0;
+      background: transparent;
+      color: var(--ink-muted);
+      font-weight: 700;
+      font-size: 12px;
+      padding: 6px 10px;
+      border-radius: 9px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.15s;
+    }
+    .mode-tab.active {
+      background: var(--ink);
+      color: #fff;
+      box-shadow: var(--shadow-sm);
+    }
+    .mode-tab.seller-active {
+      background: var(--primary);
+      color: #fff;
+    }
+    .pill-badge {
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-size: 10px;
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 99px;
+    }
+    .icon-btn {
+      height: 36px;
+      padding: 0 11px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .icon-btn:hover { background: var(--surface-soft); }
+    .cart-pill {
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 11px;
+      border: 0;
+      background: var(--primary);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      box-shadow: 0 4px 12px rgba(12, 131, 31, 0.25);
+    }
+    .cart-pill:hover { background: var(--primary-hover); }
+
+    body.phone-frame .hide-on-phone { display: none; }
+
+    /* Main Container */
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 14px 16px 36px;
+    }
+    body.phone-frame .container { padding: 12px; }
+
+    /* Status Bar / Connection Strip */
+    .api-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 12px;
+      margin-bottom: 14px;
+      font-size: 12px;
+    }
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .status-tag {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 99px;
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+    .status-tag.warn { background: var(--amber-soft); color: var(--amber); }
+
+    /* Store Hero Banner */
+    .hero-card {
+      background: linear-gradient(120deg, #064e3b 0%, #0c831f 55%, #15803d 100%);
+      color: #fff;
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 16px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: var(--shadow-md);
+    }
+    .hero-card::after {
+      content: "";
+      position: absolute;
+      right: -40px;
+      top: -40px;
+      width: 190px;
+      height: 190px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      pointer-events: none;
+    }
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      background: rgba(255, 255, 255, 0.16);
+      padding: 4px 10px;
+      border-radius: 99px;
+      margin-bottom: 8px;
+    }
+    .hero-title {
+      margin: 0 0 4px;
+      font-size: clamp(19px, 2.5vw, 26px);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .hero-meta {
+      margin: 0;
+      font-size: 12.5px;
+      color: rgba(255, 255, 255, 0.88);
+    }
+    .hero-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .hero-pill {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .hero-cta-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      z-index: 1;
+    }
+    .btn-white {
+      background: #fff;
+      color: var(--ink);
+      border: 0;
+      border-radius: 11px;
+      padding: 9px 14px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .btn-amber {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border: 0;
+      border-radius: 11px;
+      padding: 9px 14px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    /* Section Header */
+    .sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 16px 0 10px;
+    }
+    .sec-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .sec-sub { font-size: 12px; color: var(--ink-muted); font-weight: 600; }
+
+    /* Local Shops Strip */
+    .shops-strip {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      scroll-snap-type: x proximity;
+    }
+    .shop-card {
+      flex: 0 0 215px;
+      scroll-snap-align: start;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 15px;
+      padding: 11px;
+      cursor: pointer;
+      text-align: left;
+      transition: transform 0.14s, border-color 0.14s, box-shadow 0.14s;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .shop-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-sm); }
+    .shop-card.active {
+      border-color: var(--primary);
+      background: #f4fbf5;
+      box-shadow: 0 0 0 3px rgba(12, 131, 31, 0.12);
+    }
+    .shop-top {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .shop-avatar {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      object-fit: cover;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-weight: 800;
+      font-size: 13px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+    .shop-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .shop-name {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--ink);
+      display: -webkit-box;
+      -webkit-line-clamp: 1;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .shop-dist { font-size: 11px; color: var(--ink-muted); font-weight: 600; }
+    .shop-cats {
+      font-size: 11px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .shop-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .badge-open { color: var(--primary); background: var(--primary-soft); padding: 2px 7px; border-radius: 99px; }
+
+    /* Category Filter Chips */
+    .cat-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 6px 0 12px;
+    }
+    .cat-chip {
+      flex-shrink: 0;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--ink);
+      border-radius: 99px;
+      padding: 7px 13px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s;
+    }
+    .cat-chip:hover { border-color: #94a3b8; }
+    .cat-chip.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    /* Controls row */
+    .toolbar-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .select-sm {
+      height: 34px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #fff;
+      padding: 0 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    /* Product Grid */
+    .product-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (min-width: 640px) {
+      .product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (min-width: 960px) {
+      .product-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    }
+    body.phone-frame .product-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .product-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+      transition: transform 0.14s, box-shadow 0.14s, border-color 0.14s;
+      position: relative;
+    }
+    .product-card:hover {
+      transform: translateY(-2px);
+      border-color: #cbd5e1;
+      box-shadow: var(--shadow-md);
+    }
+    .p-img-wrap {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      border-radius: 12px;
+      background: var(--surface-soft);
+      overflow: hidden;
+      cursor: pointer;
+    }
+    .p-img-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .discount-tag {
+      position: absolute;
+      top: 7px;
+      left: 7px;
+      background: #2563eb;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 7px;
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.3);
+    }
+    .unit-tag {
+      display: inline-block;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      padding: 1px 6px;
+      border-radius: 6px;
+      margin-bottom: 4px;
+    }
+    .p-title {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.3;
+      color: var(--ink);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      min-height: 34px;
+      cursor: pointer;
+    }
+    .p-cat {
+      font-size: 11px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 2px;
+    }
+    .p-bottom {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 4px;
+    }
+    .p-price { font-size: 15px; font-weight: 800; color: var(--ink); }
+    .p-mrp { font-size: 11px; color: var(--ink-muted); text-decoration: line-through; display: block; }
+    .add-btn {
+      height: 32px;
+      min-width: 68px;
+      border-radius: 9px;
+      border: 1.5px solid var(--primary);
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-weight: 800;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.12s;
+    }
+    .add-btn:hover { background: var(--primary); color: #fff; }
+    .qty-stepper {
+      height: 32px;
+      display: inline-flex;
+      align-items: center;
+      background: var(--primary);
+      color: #fff;
+      border-radius: 9px;
+      overflow: hidden;
+      font-weight: 800;
+      font-size: 12px;
+    }
+    .qty-stepper button {
+      border: 0;
+      background: transparent;
+      color: #fff;
+      width: 24px;
+      height: 100%;
+      font-weight: 800;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .qty-stepper span { padding: 0 5px; min-width: 20px; text-align: center; }
+
+    /* Seller Studio */
+    .seller-hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      color: #fff;
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    @media (min-width: 768px) {
+      .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      body.phone-frame .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .kpi-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 15px;
+      padding: 14px;
+    }
+    .kpi-label { font-size: 11.5px; color: var(--ink-muted); font-weight: 700; }
+    .kpi-val { font-size: 22px; font-weight: 800; margin-top: 4px; color: var(--ink); }
+    .kpi-sub { font-size: 11px; color: var(--primary); font-weight: 700; margin-top: 2px; }
+
+    .seller-tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+      overflow-x: auto;
+    }
+    .seller-tab {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--ink-muted);
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .seller-tab.active {
+      background: var(--ink);
+      color: #fff;
+      border-color: var(--ink);
+    }
+
+    .panel {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .order-row, .cat-prod-row {
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      padding: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+      background: var(--surface-soft);
+    }
+    .badge-status {
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 99px;
+      text-transform: uppercase;
+    }
+    .st-pending { background: var(--amber-soft); color: var(--amber); }
+    .st-confirmed { background: var(--blue-soft); color: var(--blue); }
+    .st-dispatched { background: #f3e8ff; color: #7e22ce; }
+    .st-delivered { background: var(--primary-soft); color: var(--primary); }
+    .st-rejected { background: var(--danger-soft); color: var(--danger); }
+
+    .btn-sm {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--ink);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-sm.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn-sm.danger { background: var(--danger-soft); border-color: #fecaca; color: var(--danger); }
+
+    /* Drawer / Modal */
+    .backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(3px);
+      z-index: 60;
+      display: none;
+      justify-content: flex-end;
+    }
+    .backdrop.open { display: flex; }
+    .drawer {
+      width: min(100vw, 420px);
+      background: #fff;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      box-shadow: -12px 0 40px rgba(0, 0, 0, 0.25);
+    }
+    .drawer-head {
+      padding: 15px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .drawer-body { flex: 1; overflow-y: auto; padding: 14px 18px; }
+    .drawer-foot {
+      padding: 14px 18px;
+      border-top: 1px solid var(--border);
+      background: var(--surface-soft);
+    }
+
+    dialog.modal {
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 0;
+      width: min(94vw, 480px);
+      max-height: 88vh;
+      overflow: hidden;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.35);
+    }
+    dialog.modal::backdrop { background: rgba(15, 23, 42, 0.58); backdrop-filter: blur(3px); }
+
+    .field { margin-bottom: 11px; }
+    .field label { display: block; font-size: 11.5px; font-weight: 700; color: var(--ink-muted); margin-bottom: 4px; }
+    .field input, .field select, .field textarea {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 13px;
+      color: var(--ink);
+    }
+
+    /* Mobile Bottom Bar */
+    .bottom-nav {
+      display: none;
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 50;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border);
+      padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+      justify-content: space-around;
+    }
+    @media (max-width: 768px) {
+      .bottom-nav { display: flex; }
+      #app-shell { padding-bottom: 72px; }
+    }
+    body.phone-frame .bottom-nav {
+      display: flex;
+      position: sticky;
+      bottom: 0;
+      margin-top: 16px;
+    }
+    .bnav-btn {
+      border: 0;
+      background: transparent;
+      color: var(--ink-muted);
+      font-size: 10.5px;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      cursor: pointer;
+      padding: 4px 10px;
+    }
+    .bnav-btn.active { color: var(--primary); }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 84px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 99px;
+      font-size: 12.5px;
+      font-weight: 700;
+      z-index: 80;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s;
+      box-shadow: var(--shadow-md);
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="app-shell">
+    <!-- Top Sticky Header -->
+    <header class="top-header">
+      <div class="header-inner">
+        <div class="brand-group">
+          <button class="brand-badge" onclick="resetHome()" title="Dukanwalaa Home">DW</button>
+          <button class="loc-btn" onclick="openLocationModal()">
+            <div class="loc-line">
+              <span class="live-dot"></span>
+              <span id="hdr-loc-title">Kachhauna, Balamau</span>
+              <span class="pin-chip tabular-nums">241126</span>
+            </div>
+            <div class="loc-sub" id="hdr-loc-sub">Hardoi, UP • Loading live shops...</div>
+          </button>
+        </div>
+
+        <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+          </svg>
+          <input id="global-search" class="search-input" type="search" placeholder="Search atta, cake, cement, maurang, mobile, earbuds..." oninput="handleSearchInput(this.value)" />
+          <button id="search-clear" class="search-clear" onclick="clearSearch()">x</button>
+        </div>
+
+        <div class="header-actions">
+          <div class="mode-switch" role="tablist" aria-label="Unified App Mode">
+            <button id="tab-buyer" class="mode-tab active" onclick="switchMode('buyer')">Shop</button>
+            <button id="tab-seller" class="mode-tab" onclick="switchMode('seller')">
+              Seller <span id="seller-pending-pill" class="pill-badge tabular-nums">2</span>
+            </button>
+          </div>
+          <button class="icon-btn hide-on-phone" id="frame-toggle-btn" onclick="togglePhoneFrame()" title="Switch Mobile Frame / Full Web">
+            Mobile View
+          </button>
+          <button class="cart-pill tabular-nums" onclick="openCartDrawer()">
+            <span>Cart</span>
+            <span id="hdr-cart-summary">0 • ₹0</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Body -->
+    <main class="container">
+      <!-- Live API Strip -->
+      <div class="api-strip">
+        <div class="status-chip">
+          <span class="live-dot"></span>
+          <span id="api-status-text">Connecting to live Kachhauna storefront API...</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span id="api-source-badge" class="status-tag">LIVE API</span>
+          <button class="btn-sm" onclick="openOrdersModal()">My Orders (<span id="my-orders-count">0</span>)</button>
+          <button class="btn-sm" onclick="reloadLiveData()">Refresh</button>
+        </div>
+      </div>
+
+      <!-- BUYER VIEW -->
+      <section id="buyer-view">
+        <!-- Hero Banner -->
+        <div class="hero-card">
+          <div style="max-width:680px;z-index:1;">
+            <div class="hero-eyebrow" id="hero-eyebrow">Active Store • Kachhauna, Balamau</div>
+            <h1 class="hero-title" id="hero-title">Quality Q Shop</h1>
+            <p class="hero-meta" id="hero-meta">Kachhauna, Balamau, Hardoi, Uttar Pradesh • Delivery in 30-60 mins</p>
+            <div class="hero-pills" id="hero-pills">
+              <span class="hero-pill">Min Order: ₹99</span>
+              <span class="hero-pill">Free Delivery above ₹499</span>
+              <span class="hero-pill">COD + UPI Accepted</span>
+            </div>
+          </div>
+          <div class="hero-cta-group">
+            <button class="btn-white" onclick="selectAllShops()">Browse All 11 Shops</button>
+            <button class="btn-amber" onclick="switchMode('seller')">Manage in Seller Studio -></button>
+          </div>
+        </div>
+
+        <!-- Nearby Local Shops -->
+        <div class="sec-head">
+          <h2 class="sec-title">Nearby Shops in Kachhauna &amp; Balamau <span id="shops-count-badge" class="status-tag">11</span></h2>
+          <span class="sec-sub">Tap any dukan to load live inventory</span>
+        </div>
+        <div id="shops-strip" class="shops-strip no-scrollbar"></div>
+
+        <!-- Categories + Sort -->
+        <div class="sec-head" style="margin-top:18px;">
+          <h2 class="sec-title" id="catalog-heading">Store Catalog</h2>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span id="product-count-label" class="sec-sub tabular-nums">0 items</span>
+            <select id="sort-select" class="select-sm" onchange="renderProducts()">
+              <option value="featured">Featured</option>
+              <option value="price-asc">Price: Low to High</option>
+              <option value="price-desc">Price: High to Low</option>
+              <option value="discount">Highest Discount</option>
+            </select>
+          </div>
+        </div>
+        <div id="category-bar" class="cat-bar no-scrollbar"></div>
+
+        <!-- Products Grid -->
+        <div id="product-grid" class="product-grid"></div>
+      </section>
+
+      <!-- SELLER STUDIO VIEW -->
+      <section id="seller-view" class="hidden">
+        <div class="seller-hero">
+          <div>
+            <div class="hero-eyebrow" style="background:rgba(248,203,70,0.2);color:#fde047;">Seller Studio • Unified Owner Session</div>
+            <h1 class="hero-title" id="seller-store-name">Quality Q Shop</h1>
+            <p class="hero-meta">Owner: chaurasiaservices@gmail.com • Kachhauna, Balamau, Hardoi 241126</p>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <button id="store-live-btn" class="btn-white" onclick="toggleStoreOpen()">Store: LIVE</button>
+            <button class="btn-amber" onclick="openAddProductModal()">+ Add Product</button>
+            <button class="btn-sm" onclick="switchMode('buyer')">View Buyer Store</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Live Catalog Items</div>
+            <div class="kpi-val tabular-nums" id="kpi-products">100</div>
+            <div class="kpi-sub">Synced from Neon DB</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Store Categories</div>
+            <div class="kpi-val tabular-nums" id="kpi-categories">10</div>
+            <div class="kpi-sub">All active</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Pending Orders</div>
+            <div class="kpi-val tabular-nums" id="kpi-pending">2</div>
+            <div class="kpi-sub">Action needed</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Session Revenue</div>
+            <div class="kpi-val tabular-nums" id="kpi-revenue">₹1,840</div>
+            <div class="kpi-sub">COD + UPI</div>
+          </div>
+        </div>
+
+        <div class="seller-tabs no-scrollbar">
+          <button class="seller-tab active" data-stab="orders" onclick="switchSellerTab('orders', this)">Orders Queue</button>
+          <button class="seller-tab" data-stab="catalog" onclick="switchSellerTab('catalog', this)">Catalog Manager</button>
+          <button class="seller-tab" data-stab="store" onclick="switchSellerTab('store', this)">Store Settings</button>
+        </div>
+
+        <div id="seller-tab-orders" class="panel"></div>
+        <div id="seller-tab-catalog" class="panel hidden"></div>
+        <div id="seller-tab-store" class="panel hidden"></div>
+      </section>
+    </main>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="bottom-nav">
+      <button class="bnav-btn active" id="bnav-home" onclick="switchMode('buyer'); resetHome();">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+        Shop
+      </button>
+      <button class="bnav-btn" id="bnav-shops" onclick="switchMode('buyer'); scrollToShops();">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9h18v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="m3 9 2.45-4.9A2 2 0 0 1 7.24 3h9.52a2 2 0 0 1 1.8 1.1L21 9"/></svg>
+        11 Shops
+      </button>
+      <button class="bnav-btn" onclick="openCartDrawer()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
+        Cart (<span id="bnav-cart-count">0</span>)
+      </button>
+      <button class="bnav-btn" onclick="openOrdersModal()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="2"/></svg>
+        Orders
+      </button>
+      <button class="bnav-btn" id="bnav-seller" onclick="switchMode('seller')">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+        Seller
+      </button>
+    </nav>
+  </div>
+
+  <!-- Slide-Over Cart & Checkout Drawer -->
+  <div id="cart-backdrop" class="backdrop" onclick="if(event.target===this) closeCartDrawer()">
+    <div class="drawer">
+      <div class="drawer-head">
+        <div>
+          <strong style="font-size:16px;">Your Cart</strong>
+          <div id="cart-store-label" style="font-size:11.5px;color:var(--ink-muted);font-weight:600;">Kachhauna Express Delivery</div>
+        </div>
+        <button class="btn-sm" onclick="closeCartDrawer()">Close</button>
+      </div>
+      <div id="cart-items-body" class="drawer-body"></div>
+      <div class="drawer-foot">
+        <div id="cart-bill-summary" style="font-size:12.5px;margin-bottom:10px;"></div>
+        <div class="field" style="margin-bottom:8px;">
+          <label>Delivery Address (Kachhauna / Balamau)</label>
+          <input id="checkout-addr" value="Station Road, Kachhauna, Balamau, Hardoi 241126" />
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:10px;">
+          <select id="checkout-payment" class="select-sm" style="flex:1;">
+            <option value="COD">Cash on Delivery (COD)</option>
+            <option value="UPI">UPI / Online Pay</option>
+          </select>
+          <button class="btn-sm danger" onclick="clearCart()">Clear</button>
+        </div>
+        <button id="place-order-btn" class="cart-pill" style="width:100%;height:42px;justify-content:center;font-size:13.5px;" onclick="placeOrder()">
+          Place Order
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick Product View Modal -->
+  <dialog id="product-modal" class="modal">
+    <div id="product-modal-body" style="padding:18px;max-height:86vh;overflow-y:auto;"></div>
+  </dialog>
+
+  <!-- Location Modal -->
+  <dialog id="location-modal" class="modal">
+    <div style="padding:18px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <strong style="font-size:16px;">Select Delivery Area</strong>
+        <button class="btn-sm" onclick="document.getElementById('location-modal').close()">Close</button>
+      </div>
+      <div style="display:grid;gap:8px;">
+        <button class="order-row" style="cursor:pointer;text-align:left;width:100%;" onclick="setLocation('Kachhauna, Balamau', '241126', 27.1667, 80.3500)">
+          <div><strong>Kachhauna Patseni, Balamau</strong><div style="font-size:11.5px;color:var(--ink-muted);">Hardoi, Uttar Pradesh • PIN 241126</div></div>
+          <span class="badge-open">Default</span>
+        </button>
+        <button class="order-row" style="cursor:pointer;text-align:left;width:100%;" onclick="setLocation('Station Road, Balamau', '241126', 27.1621, 80.3568)">
+          <div><strong>Station Road, Balamau Junction</strong><div style="font-size:11.5px;color:var(--ink-muted);">Hardoi, Uttar Pradesh • PIN 241126</div></div>
+          <span class="btn-sm">Select</span>
+        </button>
+        <button class="order-row" style="cursor:pointer;text-align:left;width:100%;" onclick="setLocation('Kachona Dehat, Hardoi', '241126', 27.1691, 80.3524)">
+          <div><strong>Kachona Dehat, Hardoi</strong><div style="font-size:11.5px;color:var(--ink-muted);">Near Civil Hospital • PIN 241126</div></div>
+          <span class="btn-sm">Select</span>
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Customer Orders Modal -->
+  <dialog id="orders-modal" class="modal">
+    <div style="padding:18px;max-height:86vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <strong style="font-size:16px;">My Orders</strong>
+        <button class="btn-sm" onclick="document.getElementById('orders-modal').close()">Close</button>
+      </div>
+      <div id="orders-modal-body"></div>
+    </div>
+  </dialog>
+
+  <!-- Add Seller Product Modal -->
+  <dialog id="add-product-modal" class="modal">
+    <form style="padding:18px;" onsubmit="submitNewProduct(event)">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <strong style="font-size:16px;">Add Product to Quality Q Shop</strong>
+        <button type="button" class="btn-sm" onclick="document.getElementById('add-product-modal').close()">Cancel</button>
+      </div>
+      <div class="field"><label>Product Name</label><input id="np-name" required placeholder="e.g. Boat BassHeads 100 Wired Earphones" /></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div class="field"><label>Selling Price (₹)</label><input id="np-price" type="number" min="1" required value="349" /></div>
+        <div class="field"><label>MRP (₹)</label><input id="np-mrp" type="number" min="1" required value="499" /></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div class="field"><label>Unit</label><input id="np-unit" required value="1 unit" /></div>
+        <div class="field"><label>Category</label><input id="np-cat" required value="Audio & Wearables" /></div>
+      </div>
+      <button type="submit" class="cart-pill" style="width:100%;height:40px;justify-content:center;">Save Product</button>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const API_BASE = 'https://dukanwalaa-api.vercel.app/api/v1';
+
+    const FALLBACK_SHOPS = [
+      {
+        vendor: {
+          id: '6768a0000000000000000001',
+          businessName: 'Quality Q Shop',
+          businessAddress: 'Kachhauna, Balamau, Hardoi, Uttar Pradesh',
+          businessPinCode: 241126,
+          deliveryCharge: 30,
+          freeDeliveryOrderAmount: 499,
+          minOrderSizeAmount: 99,
+          deliveryTime: { minDeliveryTime: 30, maxDeliveryTime: 60 },
+          isStoreOpen: true,
+        },
+        distanceKm: 0.0,
+        productCount: 100,
+        categoryNames: ['Smartphones & Accessories', 'Audio & Wearables', 'Mens Fashion', 'Home & Kitchen'],
+      },
+      {
+        vendor: {
+          id: '6768a0000000000000000003',
+          businessName: 'Suraj General Store',
+          businessAddress: 'Near Station Road, Kachhauna Patseni, Hardoi',
+          businessPinCode: 241126,
+          deliveryCharge: 20,
+          freeDeliveryOrderAmount: 299,
+          minOrderSizeAmount: 79,
+          deliveryTime: { minDeliveryTime: 25, maxDeliveryTime: 45 },
+          isStoreOpen: true,
+        },
+        distanceKm: 0.1,
+        productCount: 6,
+        categoryNames: ['Snacks, Tea & Biscuits', 'Soaps, Detergent & Cleaning'],
+      },
+      {
+        vendor: {
+          id: '6768a0000000000000000005',
+          businessName: 'Rathore Sweets And Bakery Corner',
+          businessAddress: 'Station Chauraha, Kachhauna-Sandila Road',
+          businessPinCode: 241126,
+          deliveryCharge: 30,
+          freeDeliveryOrderAmount: 499,
+          minOrderSizeAmount: 149,
+          deliveryTime: { minDeliveryTime: 25, maxDeliveryTime: 45 },
+          isStoreOpen: true,
+        },
+        distanceKm: 0.5,
+        productCount: 6,
+        categoryNames: ['Birthday Cakes & Pastries', 'Biscuits, Rusk & Sweets'],
+      },
+      {
+        vendor: {
+          id: '6768a0000000000000000008',
+          businessName: 'Rais Traders (Cement, Maurang & Steel)',
+          businessAddress: 'Station Road, Balamau, Hardoi',
+          businessPinCode: 241126,
+          deliveryCharge: 150,
+          freeDeliveryOrderAmount: 5000,
+          minOrderSizeAmount: 500,
+          deliveryTime: { minDeliveryTime: 30, maxDeliveryTime: 60 },
+          isStoreOpen: true,
+        },
+        distanceKm: 0.8,
+        productCount: 7,
+        categoryNames: ['Cement & Binding Materials', 'Maurang, Gitti & TMT Sariya'],
+      }
+    ];
+
+    const state = {
+      mode: 'buyer',
+      sellerTab: 'orders',
+      lat: 27.1667,
+      lng: 80.3500,
+      shops: [],
+      selectedVendorId: '6768a0000000000000000001',
+      selectedCategory: 'ALL',
+      searchQuery: '',
+      categories: [],
+      products: [],
+      sellerProducts: [],
+      sellerStoreOpen: true,
+      cart: JSON.parse(localStorage.getItem('dw_unified_cart') || '{}'),
+      orders: JSON.parse(localStorage.getItem('dw_unified_orders') || 'null') || [
+        {
+          id: 'DW-8402',
+          customer: 'Ravi Verma • Kachhauna Bazar',
+          items: [{ name: 'TWS Wireless Earbuds Pro', qty: 1, price: 899 }],
+          total: 929,
+          payment: 'UPI',
+          status: 'pending',
+          time: '5 mins ago',
+        },
+        {
+          id: 'DW-8398',
+          customer: 'Pooja Tiwari • Station Road',
+          items: [{ name: 'Cotton Kurta Set', qty: 1, price: 799 }, { name: 'Stainless Steel Flask 1L', qty: 1, price: 399 }],
+          total: 1198,
+          payment: 'COD',
+          status: 'confirmed',
+          time: '24 mins ago',
+        }
+      ],
+    };
+
+    function escHtml(val) {
+      return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function makeFallbackSvg(label, bg = '#eef2ff', fg = '#1e293b') {
+      const txt = encodeURIComponent((label || 'DW').slice(0, 14));
+      return `data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='320' height='320'><rect width='100%' height='100%' fill='${encodeURIComponent(bg)}'/><text x='50%' y='52%' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-size='22' font-weight='700' fill='${encodeURIComponent(fg)}'>${txt}</text></svg>`;
+    }
+
+    function getProductImage(p) {
+      if (Array.isArray(p.images) && p.images.length > 0) {
+        const first = p.images[0];
+        if (typeof first === 'string' && first.startsWith('http')) return first;
+        if (first && typeof first.url === 'string') return first.url;
+      }
+      return makeFallbackSvg(p.name || 'Item', '#f1f5f9', '#334155');
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove('show'), 2300);
+    }
+
+    async function fetchJson(path) {
+      const res = await fetch(`${API_BASE}${path}`, { method: 'GET' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    }
+
+    async function reloadLiveData() {
+      const statusEl = document.getElementById('api-status-text');
+      const badgeEl = document.getElementById('api-source-badge');
+      statusEl.textContent = 'Syncing live Kachhauna shops from Neon DB...';
+      try {
+        const nearby = await fetchJson(`/storefront/nearby?lat=${state.lat}&lng=${state.lng}`);
+        if (nearby && nearby.status && Array.isArray(nearby.data) && nearby.data.length > 0) {
+          state.shops = nearby.data;
+          badgeEl.textContent = 'LIVE API';
+          badgeEl.classList.remove('warn');
+          statusEl.textContent = `Connected to dukanwalaa-api.vercel.app • ${state.shops.length} active Kachhauna stores`;
+        } else {
+          throw new Error('Empty store list');
+        }
+      } catch (err) {
+        state.shops = FALLBACK_SHOPS;
+        badgeEl.textContent = 'OFFLINE FALLBACK';
+        badgeEl.classList.add('warn');
+        statusEl.textContent = `Showing cached Kachhauna stores (${err.message})`;
+      }
+
+      document.getElementById('hdr-loc-sub').textContent = `Hardoi, UP • ${state.shops.length} Local Stores • 25–45 mins`;
+      document.getElementById('shops-count-badge').textContent = state.shops.length;
+      renderShopsStrip();
+
+      if (state.selectedVendorId === 'ALL') {
+        await loadAllStoresCatalog();
+      } else {
+        const exists = state.shops.some((s) => s.vendor.id === state.selectedVendorId);
+        if (!exists && state.shops.length > 0) state.selectedVendorId = state.shops[0].vendor.id;
+        await selectShop(state.selectedVendorId);
+      }
+    }
+
+    async function selectShop(vendorId) {
+      state.selectedVendorId = vendorId;
+      state.selectedCategory = 'ALL';
+      state.searchQuery = '';
+      document.getElementById('global-search').value = '';
+      document.getElementById('search-clear').style.display = 'none';
+      renderShopsStrip();
+
+      if (vendorId === 'ALL') {
+        await loadAllStoresCatalog();
+        return;
+      }
+
+      const card = state.shops.find((s) => s.vendor.id === vendorId);
+      if (card) updateHeroForVendor(card.vendor, card.productCount);
+
+      try {
+        const sf = await fetchJson(`/storefront/${vendorId}?limit=120`);
+        if (sf && sf.status && sf.data) {
+          state.categories = sf.data.categories || [];
+          state.products = sf.data.products || [];
+          if (vendorId === '6768a0000000000000000001') {
+            state.sellerProducts = [...state.products];
+            document.getElementById('kpi-products').textContent = state.sellerProducts.length;
+            document.getElementById('kpi-categories').textContent = state.categories.length;
+          }
+          if (sf.data.vendor) updateHeroForVendor(sf.data.vendor, state.products.length);
+        }
+      } catch (e) {
+        state.categories = (card?.categoryNames || []).map((name, i) => ({ id: String(i), name }));
+        state.products = [];
+      }
+      renderCategories();
+      renderProducts();
+      if (state.mode === 'seller') renderSellerPanels();
+    }
+
+    async function loadAllStoresCatalog() {
+      state.selectedVendorId = 'ALL';
+      state.selectedCategory = 'ALL';
+      renderShopsStrip();
+      document.getElementById('hero-eyebrow').textContent = `All ${state.shops.length} Local Stores • Kachhauna & Balamau`;
+      document.getElementById('hero-title').textContent = 'Kachhauna Super Marketplace';
+      document.getElementById('hero-meta').textContent = 'Groceries, Bakery, Mobile, Laundry, Electronics & Cement/Maurang Traders in one cart';
+      document.getElementById('hero-pills').innerHTML = `
+        <span class="hero-pill">${state.shops.length} Verified Local Shops</span>
+        <span class="hero-pill">Hyperlocal Delivery • 241126</span>
+        <span class="hero-pill">COD + UPI</span>
+      `;
+      try {
+        const res = await fetchJson('/storefront/search/all?limit=100');
+        state.products = (res && res.status && Array.isArray(res.data)) ? res.data : [];
+      } catch (_) {
+        state.products = [];
+      }
+      const uniqueCats = [...new Set(state.products.map((p) => p.attributes?.categoryName).filter(Boolean))];
+      state.categories = uniqueCats.map((name, idx) => ({ id: String(idx), name }));
+      renderCategories();
+      renderProducts();
+    }
+
+    function selectAllShops() { loadAllStoresCatalog(); }
+
+    function updateHeroForVendor(v, count) {
+      const minT = v.deliveryTime?.minDeliveryTime || 25;
+      const maxT = v.deliveryTime?.maxDeliveryTime || 50;
+      document.getElementById('hero-eyebrow').textContent = `${v.isStoreOpen ? 'OPEN NOW' : 'PAUSED'} • ${count} Items Available`;
+      document.getElementById('hero-title').textContent = v.businessName || v.name || 'Dukanwalaa Store';
+      document.getElementById('hero-meta').textContent = `${v.businessAddress || 'Kachhauna, Balamau'} • Delivery in ${minT}-${maxT} mins`;
+      document.getElementById('hero-pills').innerHTML = `
+        <span class="hero-pill">Min Order: ₹${v.minOrderSizeAmount ?? 99}</span>
+        <span class="hero-pill">Delivery ₹${v.deliveryCharge ?? 30} (Free > ₹${v.freeDeliveryOrderAmount ?? 499})</span>
+        <span class="hero-pill">PIN ${v.businessPinCode || 241126}</span>
+      `;
+    }
+
+    function renderShopsStrip() {
+      const container = document.getElementById('shops-strip');
+      const totalItems = state.shops.reduce((sum, s) => sum + (s.productCount || 0), 0);
+      let html = `
+        <button class="shop-card ${state.selectedVendorId === 'ALL' ? 'active' : ''}" onclick="selectAllShops()">
+          <div class="shop-top">
+            <div class="shop-avatar" style="background:#0f172a;color:#fff;">ALL</div>
+            <div style="min-width:0;">
+              <div class="shop-name">All Kachhauna Shops</div>
+              <div class="shop-dist">${state.shops.length} active dukans</div>
+            </div>
+          </div>
+          <div class="shop-cats">Grocery, Bakery, Mobile, Cement, Laundry</div>
+          <div class="shop-foot">
+            <span class="badge-open">LIVE</span>
+            <span class="tabular-nums">${totalItems} items</span>
+          </div>
+        </button>
+      `;
+      for (const card of state.shops) {
+        const v = card.vendor;
+        const active = state.selectedVendorId === v.id;
+        const initials = (v.businessName || 'DW').split(' ').slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+        const cats = (card.categoryNames || []).join(' • ') || 'Hyperlocal Store';
+        html += `
+          <button class="shop-card ${active ? 'active' : ''}" onclick="selectShop('${escHtml(v.id)}')">
+            <div class="shop-top">
+              <div class="shop-avatar">
+                ${v.businessLogo ? `<img src="${escHtml(v.businessLogo)}" alt="${escHtml(v.businessName)}" onerror="this.remove();" />` : escHtml(initials)}
+              </div>
+              <div style="min-width:0;">
+                <div class="shop-name">${escHtml(v.businessName)}</div>
+                <div class="shop-dist tabular-nums">${card.distanceKm ?? 0.5} km away</div>
+              </div>
+            </div>
+            <div class="shop-cats">${escHtml(cats)}</div>
+            <div class="shop-foot">
+              <span class="badge-open">${v.isStoreOpen === false ? 'PAUSED' : 'OPEN'}</span>
+              <span class="tabular-nums">${card.productCount || 0} items</span>
+            </div>
+          </button>
+        `;
+      }
+      container.innerHTML = html;
+    }
+
+    function renderCategories() {
+      const bar = document.getElementById('category-bar');
+      let html = `<button class="cat-chip ${state.selectedCategory === 'ALL' ? 'active' : ''}" onclick="filterCategory('ALL')">All Items</button>`;
+      for (const cat of state.categories) {
+        const active = state.selectedCategory === cat.name;
+        html += `<button class="cat-chip ${active ? 'active' : ''}" onclick="filterCategory('${escHtml(cat.name)}')">${escHtml(cat.name)}</button>`;
+      }
+      bar.innerHTML = html;
+    }
+
+    function filterCategory(name) {
+      state.selectedCategory = name;
+      renderCategories();
+      renderProducts();
+    }
+
+    let searchDebounce = null;
+    function handleSearchInput(val) {
+      state.searchQuery = val.trim();
+      document.getElementById('search-clear').style.display = state.searchQuery ? 'block' : 'none';
+      clearTimeout(searchDebounce);
+      if (state.searchQuery.length >= 2) {
+        searchDebounce = setTimeout(async () => {
+          try {
+            const res = await fetchJson(`/storefront/search/all?q=${encodeURIComponent(state.searchQuery)}&limit=60`);
+            if (res && res.status && Array.isArray(res.data)) {
+              state.products = res.data;
+              state.selectedCategory = 'ALL';
+              document.getElementById('catalog-heading').textContent = `Search: "${state.searchQuery}"`;
+              renderCategories();
+              renderProducts();
+            }
+          } catch (_) {
+            renderProducts();
+          }
+        }, 280);
+      } else if (state.searchQuery.length === 0) {
+        document.getElementById('catalog-heading').textContent = 'Store Catalog';
+        selectShop(state.selectedVendorId);
+      } else {
+        renderProducts();
+      }
+    }
+
+    function clearSearch() {
+      document.getElementById('global-search').value = '';
+      handleSearchInput('');
+    }
+
+    function getFilteredProducts() {
+      let list = [...state.products];
+      if (state.selectedCategory !== 'ALL') {
+        list = list.filter((p) => (p.attributes?.categoryName || '').toLowerCase() === state.selectedCategory.toLowerCase());
+      }
+      if (state.searchQuery) {
+        const q = state.searchQuery.toLowerCase();
+        list = list.filter((p) =>
+          (p.name || '').toLowerCase().includes(q) ||
+          (p.description || '').toLowerCase().includes(q) ||
+          (p.attributes?.categoryName || '').toLowerCase().includes(q)
+        );
+      }
+      const sortBy = document.getElementById('sort-select').value;
+      if (sortBy === 'price-asc') list.sort((a, b) => (a.price || 0) - (b.price || 0));
+      else if (sortBy === 'price-desc') list.sort((a, b) => (b.price || 0) - (a.price || 0));
+      else if (sortBy === 'discount') {
+        list.sort((a, b) => {
+          const da = a.maxPrice > a.price ? (a.maxPrice - a.price) / a.maxPrice : 0;
+          const db = b.maxPrice > b.price ? (b.maxPrice - b.price) / b.maxPrice : 0;
+          return db - da;
+        });
+      }
+      return list;
+    }
+
+    function renderProducts() {
+      const grid = document.getElementById('product-grid');
+      const items = getFilteredProducts();
+      document.getElementById('product-count-label').textContent = `${items.length} items`;
+
+      if (items.length === 0) {
+        grid.innerHTML = `<div class="panel" style="grid-column:1/-1;text-align:center;padding:34px;">
+          <strong>No products matched your filter</strong>
+          <div style="font-size:12.5px;color:var(--ink-muted);margin:6px 0 12px;">Try clearing the category or searching another item across all 11 shops.</div>
+          <button class="btn-sm primary" onclick="selectAllShops()">Browse All 11 Kachhauna Shops</button>
+        </div>`;
+        return;
+      }
+
+      grid.innerHTML = items.map((p) => {
+        const price = Number(p.price || 0);
+        const mrp = Number(p.maxPrice || price);
+        const disc = mrp > price ? Math.round(((mrp - price) / mrp) * 100) : 0;
+        const inCart = state.cart[p.id]?.qty || 0;
+        const imgUrl = getProductImage(p);
+        const fallback = makeFallbackSvg(p.name || 'Item', '#f1f5f9', '#334155');
+        return `
+          <article class="product-card">
+            <div>
+              <div class="p-img-wrap" onclick="openProductModal('${escHtml(p.id)}')">
+                <img src="${escHtml(imgUrl)}" alt="${escHtml(p.name)}" loading="lazy" onerror="this.onerror=null;this.src='${fallback}'" />
+                ${disc > 0 ? `<span class="discount-tag tabular-nums">${disc}% OFF</span>` : ''}
+              </div>
+              <div style="margin-top:8px;">
+                <span class="unit-tag">${escHtml(p.unit || '1 unit')}</span>
+                <h3 class="p-title" onclick="openProductModal('${escHtml(p.id)}')">${escHtml(p.name)}</h3>
+                <div class="p-cat">${escHtml(p.attributes?.categoryName || 'Store Item')}</div>
+              </div>
+            </div>
+            <div class="p-bottom">
+              <div>
+                <div class="p-price tabular-nums">₹${price.toLocaleString('en-IN')}</div>
+                ${mrp > price ? `<span class="p-mrp tabular-nums">₹${mrp.toLocaleString('en-IN')}</span>` : ''}
+              </div>
+              ${inCart > 0 ? `
+                <div class="qty-stepper tabular-nums">
+                  <button onclick="updateCartQty('${escHtml(p.id)}', -1)">-</button>
+                  <span>${inCart}</span>
+                  <button onclick="updateCartQty('${escHtml(p.id)}', 1)">+</button>
+                </div>
+              ` : `
+                <button class="add-btn" onclick="addToCart('${escHtml(p.id)}')">+ ADD</button>
+              `}
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function addToCart(productId) {
+      const p = state.products.find((x) => x.id === productId) || state.sellerProducts.find((x) => x.id === productId);
+      if (!p) return;
+      if (!state.cart[productId]) {
+        state.cart[productId] = { product: p, qty: 1 };
+      } else {
+        state.cart[productId].qty += 1;
+      }
+      saveCart();
+      renderProducts();
+      showToast(`Added "${p.name}" to cart`);
+    }
+
+    function updateCartQty(productId, delta) {
+      if (!state.cart[productId]) return;
+      state.cart[productId].qty += delta;
+      if (state.cart[productId].qty <= 0) delete state.cart[productId];
+      saveCart();
+      renderProducts();
+      if (document.getElementById('cart-backdrop').classList.contains('open')) renderCartDrawer();
+    }
+
+    function clearCart() {
+      state.cart = {};
+      saveCart();
+      renderProducts();
+      renderCartDrawer();
+    }
+
+    function saveCart() {
+      localStorage.setItem('dw_unified_cart', JSON.stringify(state.cart));
+      updateCartBadge();
+    }
+
+    function updateCartBadge() {
+      let count = 0;
+      let total = 0;
+      Object.values(state.cart).forEach((entry) => {
+        count += entry.qty;
+        total += (entry.product.price || 0) * entry.qty;
+      });
+      document.getElementById('hdr-cart-summary').textContent = `${count} • ₹${total.toLocaleString('en-IN')}`;
+      document.getElementById('bnav-cart-count').textContent = count;
+    }
+
+    function openCartDrawer() {
+      renderCartDrawer();
+      document.getElementById('cart-backdrop').classList.add('open');
+    }
+
+    function closeCartDrawer() {
+      document.getElementById('cart-backdrop').classList.remove('open');
+    }
+
+    function renderCartDrawer() {
+      const body = document.getElementById('cart-items-body');
+      const bill = document.getElementById('cart-bill-summary');
+      const entries = Object.values(state.cart);
+      if (entries.length === 0) {
+        body.innerHTML = `<div style="text-align:center;padding:48px 16px;">
+          <strong style="font-size:15px;">Your cart is empty</strong>
+          <p style="font-size:12.5px;color:var(--ink-muted);">Add items from Quality Q Shop or any of the 11 Kachhauna shops.</p>
+        </div>`;
+        bill.innerHTML = '';
+        return;
+      }
+
+      let subtotal = 0;
+      let mrpTotal = 0;
+      body.innerHTML = entries.map(({ product, qty }) => {
+        subtotal += (product.price || 0) * qty;
+        mrpTotal += (product.maxPrice || product.price || 0) * qty;
+        return `
+          <div class="order-row" style="background:#fff;">
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:13px;font-weight:700;">${escHtml(product.name)}</div>
+              <div style="font-size:11.5px;color:var(--ink-muted);">${escHtml(product.unit || '1 unit')} • ₹${product.price} each</div>
+            </div>
+            <div class="qty-stepper tabular-nums">
+              <button onclick="updateCartQty('${escHtml(product.id)}', -1)">-</button>
+              <span>${qty}</span>
+              <button onclick="updateCartQty('${escHtml(product.id)}', 1)">+</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const savings = Math.max(0, mrpTotal - subtotal);
+      const delivery = subtotal >= 499 ? 0 : 30;
+      const grand = subtotal + delivery;
+      bill.innerHTML = `
+        <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>Item Total</span><strong class="tabular-nums">₹${subtotal.toLocaleString('en-IN')}</strong></div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>Delivery Fee</span><strong class="tabular-nums">${delivery === 0 ? '<span style="color:var(--primary)">FREE</span>' : '₹' + delivery}</strong></div>
+        ${savings > 0 ? `<div style="display:flex;justify-content:space-between;margin-bottom:4px;color:var(--primary);"><span>You Save</span><strong class="tabular-nums">₹${savings.toLocaleString('en-IN')}</strong></div>` : ''}
+        <div style="display:flex;justify-content:space-between;border-top:1px solid var(--border);padding-top:6px;font-size:14px;"><strong>Grand Total</strong><strong class="tabular-nums">₹${grand.toLocaleString('en-IN')}</strong></div>
+      `;
+    }
+
+    function placeOrder() {
+      const entries = Object.values(state.cart);
+      if (entries.length === 0) {
+        showToast('Add at least one item to place order');
+        return;
+      }
+      const subtotal = entries.reduce((s, e) => s + (e.product.price || 0) * e.qty, 0);
+      const delivery = subtotal >= 499 ? 0 : 30;
+      const newOrder = {
+        id: 'DW-' + Math.floor(1000 + Math.random() * 9000),
+        customer: document.getElementById('checkout-addr').value || 'Kachhauna, Balamau',
+        items: entries.map((e) => ({ name: e.product.name, qty: e.qty, price: e.product.price })),
+        total: subtotal + delivery,
+        payment: document.getElementById('checkout-payment').value,
+        status: 'pending',
+        time: 'Just now',
+      };
+      state.orders.unshift(newOrder);
+      localStorage.setItem('dw_unified_orders', JSON.stringify(state.orders));
+      clearCart();
+      closeCartDrawer();
+      updateOrdersStats();
+      showToast(`Order ${newOrder.id} placed! Switch to Seller Studio to accept it.`);
+    }
+
+    function openProductModal(productId) {
+      const p = state.products.find((x) => x.id === productId);
+      if (!p) return;
+      const modal = document.getElementById('product-modal');
+      const imgUrl = getProductImage(p);
+      const fallback = makeFallbackSvg(p.name || 'Item', '#f1f5f9', '#334155');
+      document.getElementById('product-modal-body').innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <span class="unit-tag">${escHtml(p.attributes?.categoryName || 'Catalog')}</span>
+          <button class="btn-sm" onclick="document.getElementById('product-modal').close()">Close</button>
+        </div>
+        <div style="border-radius:14px;overflow:hidden;background:var(--surface-soft);aspect-ratio:16/10;margin-bottom:12px;">
+          <img src="${escHtml(imgUrl)}" alt="${escHtml(p.name)}" style="width:100%;height:100%;object-fit:cover;" onerror="this.onerror=null;this.src='${fallback}'" />
+        </div>
+        <h2 style="margin:0 0 6px;font-size:18px;font-weight:800;">${escHtml(p.name)}</h2>
+        <div style="font-size:12.5px;color:var(--ink-muted);margin-bottom:12px;">${escHtml(p.description || 'Quality hyperlocal product available for fast delivery in Kachhauna & Balamau.')}</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--border);padding-top:12px;">
+          <div>
+            <div style="font-size:20px;font-weight:800;" class="tabular-nums">₹${Number(p.price || 0).toLocaleString('en-IN')}</div>
+            <div style="font-size:11.5px;color:var(--ink-muted);">Unit: ${escHtml(p.unit || '1 unit')} • SKU: ${escHtml(p.sku || 'DW-SKU')}</div>
+          </div>
+          <button class="cart-pill" style="height:40px;padding:0 18px;" onclick="addToCart('${escHtml(p.id)}');document.getElementById('product-modal').close();">+ Add to Cart</button>
+        </div>
+      `;
+      modal.showModal();
+    }
+
+    function openLocationModal() { document.getElementById('location-modal').showModal(); }
+    function setLocation(title, pin, lat, lng) {
+      state.lat = lat;
+      state.lng = lng;
+      document.getElementById('hdr-loc-title').textContent = title;
+      document.querySelector('.pin-chip').textContent = pin;
+      document.getElementById('location-modal').close();
+      reloadLiveData();
+    }
+
+    function openOrdersModal() {
+      const body = document.getElementById('orders-modal-body');
+      body.innerHTML = state.orders.map((o) => `
+        <div class="order-row">
+          <div>
+            <strong>${escHtml(o.id)}</strong> <span class="badge-status st-${escHtml(o.status)}">${escHtml(o.status)}</span>
+            <div style="font-size:12px;color:var(--ink-muted);margin-top:4px;">${o.items.map((i) => `${i.qty}x ${escHtml(i.name)}`).join(', ')}</div>
+            <div style="font-size:11px;color:var(--ink-muted);margin-top:2px;">${escHtml(o.customer)} • ${escHtml(o.time)}</div>
+          </div>
+          <strong class="tabular-nums">₹${Number(o.total).toLocaleString('en-IN')}</strong>
+        </div>
+      `).join('');
+      document.getElementById('orders-modal').showModal();
+    }
+
+    function updateOrdersStats() {
+      const pending = state.orders.filter((o) => o.status === 'pending').length;
+      const rev = state.orders.filter((o) => o.status !== 'rejected').reduce((s, o) => s + Number(o.total || 0), 0);
+      document.getElementById('seller-pending-pill').textContent = pending;
+      document.getElementById('my-orders-count').textContent = state.orders.length;
+      document.getElementById('kpi-pending').textContent = pending;
+      document.getElementById('kpi-revenue').textContent = '₹' + rev.toLocaleString('en-IN');
+    }
+
+    function switchMode(mode) {
+      state.mode = mode;
+      const buyerView = document.getElementById('buyer-view');
+      const sellerView = document.getElementById('seller-view');
+      const tabBuyer = document.getElementById('tab-buyer');
+      const tabSeller = document.getElementById('tab-seller');
+      if (mode === 'seller') {
+        buyerView.classList.add('hidden');
+        sellerView.classList.remove('hidden');
+        tabBuyer.classList.remove('active');
+        tabSeller.classList.add('seller-active');
+        document.getElementById('bnav-home').classList.remove('active');
+        document.getElementById('bnav-seller').classList.add('active');
+        renderSellerPanels();
+      } else {
+        sellerView.classList.add('hidden');
+        buyerView.classList.remove('hidden');
+        tabSeller.classList.remove('seller-active');
+        tabBuyer.classList.add('active');
+        document.getElementById('bnav-seller').classList.remove('active');
+        document.getElementById('bnav-home').classList.add('active');
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function switchSellerTab(tab, btn) {
+      state.sellerTab = tab;
+      document.querySelectorAll('.seller-tab').forEach((b) => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      ['orders', 'catalog', 'store'].forEach((t) => {
+        document.getElementById(`seller-tab-${t}`).classList.toggle('hidden', t !== tab);
+      });
+      renderSellerPanels();
+    }
+
+    function renderSellerPanels() {
+      // Orders tab
+      const ordersEl = document.getElementById('seller-tab-orders');
+      ordersEl.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <strong style="font-size:14px;">Live Order Queue (${state.orders.length})</strong>
+        <span style="font-size:11.5px;color:var(--ink-muted);">Orders placed in Shop Mode appear here</span>
+      </div>` + state.orders.map((o) => `
+        <div class="order-row">
+          <div style="flex:1;min-width:220px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <strong>${escHtml(o.id)}</strong>
+              <span class="badge-status st-${escHtml(o.status)}">${escHtml(o.status)}</span>
+              <span style="font-size:11px;color:var(--ink-muted);">${escHtml(o.payment)} • ${escHtml(o.time)}</span>
+            </div>
+            <div style="font-size:12.5px;margin-top:4px;font-weight:600;">${o.items.map((i) => `${i.qty}x ${escHtml(i.name)}`).join(', ')}</div>
+            <div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">${escHtml(o.customer)}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <strong class="tabular-nums" style="margin-right:6px;">₹${Number(o.total).toLocaleString('en-IN')}</strong>
+            ${o.status === 'pending' ? `
+              <button class="btn-sm primary" onclick="setOrderStatus('${escHtml(o.id)}','confirmed')">Accept</button>
+              <button class="btn-sm danger" onclick="setOrderStatus('${escHtml(o.id)}','rejected')">Reject</button>
+            ` : ''}
+            ${o.status === 'confirmed' ? `<button class="btn-sm primary" onclick="setOrderStatus('${escHtml(o.id)}','dispatched')">Dispatch</button>` : ''}
+            ${o.status === 'dispatched' ? `<button class="btn-sm primary" onclick="setOrderStatus('${escHtml(o.id)}','delivered')">Mark Delivered</button>` : ''}
+          </div>
+        </div>
+      `).join('');
+
+      // Catalog tab
+      const catEl = document.getElementById('seller-tab-catalog');
+      const sellerList = state.sellerProducts.length ? state.sellerProducts : state.products;
+      catEl.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+        <strong style="font-size:14px;">Quality Q Shop Inventory (${sellerList.length} items)</strong>
+        <button class="btn-sm primary" onclick="openAddProductModal()">+ Add Product</button>
+      </div>` + sellerList.slice(0, 30).map((p) => `
+        <div class="cat-prod-row">
+          <div style="flex:1;min-width:190px;">
+            <div style="font-size:13px;font-weight:700;">${escHtml(p.name)}</div>
+            <div style="font-size:11.5px;color:var(--ink-muted);">${escHtml(p.attributes?.categoryName || 'General')} • ${escHtml(p.unit || '1 unit')}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <strong class="tabular-nums">₹${Number(p.price || 0).toLocaleString('en-IN')}</strong>
+            <button class="btn-sm ${p.isActive !== false ? 'primary' : ''}" onclick="toggleProductStock('${escHtml(p.id)}')">
+              ${p.isActive !== false ? 'In Stock' : 'Paused'}
+            </button>
+          </div>
+        </div>
+      `).join('');
+
+      // Store settings tab
+      document.getElementById('seller-tab-store').innerHTML = `
+        <strong style="font-size:14px;display:block;margin-bottom:10px;">Store Profile — Quality Q Shop</strong>
+        <div style="display:grid;gap:8px;font-size:13px;">
+          <div><strong>Owner Account:</strong> chaurasiaservices@gmail.com (Single Unified Login)</div>
+          <div><strong>Address:</strong> Kachhauna, Balamau, Hardoi, Uttar Pradesh • PIN 241126</div>
+          <div><strong>Delivery Radius:</strong> 25 km • Min Order ₹99 • Free Delivery above ₹499</div>
+          <div><strong>Payment Modes:</strong> COD &amp; Online UPI</div>
+        </div>
+      `;
+    }
+
+    function setOrderStatus(orderId, nextStatus) {
+      const o = state.orders.find((x) => x.id === orderId);
+      if (!o) return;
+      o.status = nextStatus;
+      localStorage.setItem('dw_unified_orders', JSON.stringify(state.orders));
+      updateOrdersStats();
+      renderSellerPanels();
+      showToast(`Order ${orderId} marked ${nextStatus.toUpperCase()}`);
+    }
+
+    function toggleProductStock(productId) {
+      const p = state.sellerProducts.find((x) => x.id === productId) || state.products.find((x) => x.id === productId);
+      if (!p) return;
+      p.isActive = p.isActive === false ? true : false;
+      renderSellerPanels();
+      showToast(`${p.name} marked ${p.isActive ? 'In Stock' : 'Paused'}`);
+    }
+
+    function toggleStoreOpen() {
+      state.sellerStoreOpen = !state.sellerStoreOpen;
+      document.getElementById('store-live-btn').textContent = state.sellerStoreOpen ? 'Store: LIVE' : 'Store: PAUSED';
+      showToast(state.sellerStoreOpen ? 'Quality Q Shop is now LIVE' : 'Quality Q Shop paused');
+    }
+
+    function openAddProductModal() { document.getElementById('add-product-modal').showModal(); }
+    function submitNewProduct(e) {
+      e.preventDefault();
+      const name = document.getElementById('np-name').value.trim();
+      const price = Number(document.getElementById('np-price').value);
+      const maxPrice = Number(document.getElementById('np-mrp').value);
+      const unit = document.getElementById('np-unit').value.trim();
+      const cat = document.getElementById('np-cat').value.trim();
+      const item = {
+        id: 'local-' + Date.now(),
+        vendorId: '6768a0000000000000000001',
+        name,
+        price,
+        maxPrice,
+        unit,
+        isActive: true,
+        attributes: { categoryName: cat },
+        images: [],
+      };
+      state.sellerProducts.unshift(item);
+      if (state.selectedVendorId === '6768a0000000000000000001' || state.selectedVendorId === 'ALL') {
+        state.products.unshift(item);
+        renderProducts();
+      }
+      document.getElementById('kpi-products').textContent = state.sellerProducts.length;
+      document.getElementById('add-product-modal').close();
+      e.target.reset();
+      renderSellerPanels();
+      showToast(`Added "${name}" to Seller Catalog`);
+    }
+
+    function togglePhoneFrame() {
+      const active = document.body.classList.toggle('phone-frame');
+      document.getElementById('frame-toggle-btn').textContent = active ? 'Full Web' : 'Mobile View';
+    }
+
+    function resetHome() {
+      selectShop('6768a0000000000000000001');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function scrollToShops() {
+      document.getElementById('shops-strip').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    // Initialize app
+    updateCartBadge();
+    updateOrdersStats();
+    reloadLiveData();
+  </script>
+</body>
+</html>
